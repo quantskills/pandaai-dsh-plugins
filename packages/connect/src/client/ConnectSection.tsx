@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { ClientConnectionRpc } from '@deepseek-ai/dsh-client-connection/client'
+import type { PandaAIConnectStatus } from '../types.js'
+import { PANDAAI_CONNECT_CHANNEL } from '../constants.js'
+
+interface Props { rpc: ClientConnectionRpc }
+
+type ViewState = PandaAIConnectStatus & { loading: boolean; message: string | undefined }
+
+async function call<T>(rpc: ClientConnectionRpc, endpoint: string): Promise<T> {
+  const result = await rpc.call(PANDAAI_CONNECT_CHANNEL, endpoint, {})
+  if (!result.ok) throw new Error(result.error.message)
+  return result.value as T
+}
+
+export function ConnectSection({ rpc }: Props) {
+  const [state, setState] = useState<ViewState>({
+    loading: true, state: 'disconnected', connected: false, inFlight: false, writable: false, serverUrl: '', message: undefined,
+  })
+  const refresh = useCallback(async () => {
+    try {
+      const status = await call<PandaAIConnectStatus>(rpc, 'status')
+      setState({ ...status, loading: false, message: undefined })
+    } catch (error) {
+      setState(current => ({ ...current, loading: false, message: error instanceof Error ? error.message : String(error) }))
+    }
+  }, [rpc])
+  useEffect(() => { void refresh() }, [refresh])
+
+  const begin = async (): Promise<void> => {
+    setState(current => ({ ...current, loading: true, message: undefined }))
+    try {
+      const result = await call<{ status: 'connected' | 'waiting'; authorizationUrl?: string }>(rpc, 'begin')
+      if (result.authorizationUrl !== undefined) window.open(result.authorizationUrl, '_blank', 'noopener,noreferrer')
+      setState(current => ({ ...current, loading: false, inFlight: result.status === 'waiting', message: result.status === 'waiting' ? '请在新页面完成 PandaData 授权，然后刷新状态。' : '连接成功。' }))
+    } catch (error) {
+      setState(current => ({ ...current, loading: false, message: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+  const disconnect = async (): Promise<void> => {
+    setState(current => ({ ...current, loading: true, message: undefined }))
+    try { await call(rpc, 'disconnect'); await refresh() } catch (error) {
+      setState(current => ({ ...current, loading: false, message: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+
+  return <section className="pandaai-connect-page">
+    <header><span className="pandaai-connect-badge">P</span><div><h2>PandaAI Connect</h2><p>安全连接 PandaData 金融数据服务</p></div></header>
+    <div className="pandaai-connect-card">
+      <div><strong>{state.state === 'connected' ? '已连接' : state.state === 'expiring' ? '授权即将过期' : state.state === 'authorizing' ? '等待授权' : state.state === 'reauthorize' ? '需要重新授权' : state.state === 'unavailable' ? '凭据存储不可用' : '未连接'}</strong><small>{state.serverUrl || 'PandaData MCP'}{state.expiresAt === undefined ? '' : ` · 到期 ${new Date(state.expiresAt).toLocaleString()}`}</small></div>
+      <span className={state.connected ? 'is-connected' : 'is-offline'}>{state.connected ? 'Connected' : state.inFlight ? 'Authorizing' : 'Offline'}</span>
+    </div>
+    <p className="pandaai-connect-note">OAuth 令牌仅保存在 DeepSeek Harness 的本地凭据存储中，不会发送到浏览器插件。</p>
+    {state.lastError !== undefined && <p className="pandaai-connect-error">{state.lastError}</p>}
+    {state.message !== undefined && <p role="status">{state.message}</p>}
+    <div className="pandaai-connect-actions">
+      <button type="button" disabled={state.loading} onClick={() => { void (state.connected ? disconnect() : begin()) }}>{state.loading ? '处理中…' : state.connected ? '断开连接' : '连接 PandaData'}</button>
+      <button type="button" disabled={state.loading} onClick={() => { void refresh() }}>刷新状态</button>
+    </div>
+  </section>
+}

@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const root = resolve(import.meta.dirname, '../../..')
+const packages = ['connect', 'data', 'data-view', 'experience', 'research'] as const
+
+describe('PandaAI plugin manifests', () => {
+  it('brands and versions every visible plugin consistently', () => {
+    for (const directory of packages) {
+      const manifest = JSON.parse(readFileSync(resolve(root, 'packages', directory, 'package.json'), 'utf8')) as { displayName?: string; version?: string; dsh?: unknown }
+      expect(manifest.displayName).toMatch(/^PandaAI /u)
+      expect(manifest.version).toBe('0.1.0')
+      expect(manifest.dsh).toBeDefined()
+    }
+  })
+
+  it('assembles all five plugins exactly once in dependency order', () => {
+    const patch = readFileSync(resolve(root, 'packages/suite/cordis.patch.yml'), 'utf8')
+    const names = [...patch.matchAll(/name: '(@panda-ai\/[^']+)'/gu)].map(match => match[1])
+    expect(names).toEqual([
+      '@panda-ai/dsh-connect', '@panda-ai/dsh-data', '@panda-ai/dsh-data-view',
+      '@panda-ai/dsh-experience', '@panda-ai/dsh-research',
+    ])
+  })
+
+  it('makes Connect, Data, and Data View independently installable', () => {
+    const namesFrom = (directory: string) => {
+      const patch = readFileSync(resolve(root, 'packages', directory, 'cordis.patch.yml'), 'utf8')
+      return [...patch.matchAll(/name: '([^']+)'/gu)].map(match => match[1])
+    }
+    expect(namesFrom('connect')).toEqual([
+      '@deepseek-ai/dsh-authorization', '@panda-ai/dsh-connect',
+    ])
+    expect(namesFrom('data')).toEqual([
+      '@deepseek-ai/dsh-authorization', '@panda-ai/dsh-connect', '@panda-ai/dsh-data',
+    ])
+    expect(namesFrom('data-view')).toEqual([
+      '@deepseek-ai/dsh-authorization', '@panda-ai/dsh-connect', '@panda-ai/dsh-data', '@panda-ai/dsh-data-view',
+    ])
+  })
+
+  it('keeps the plaintext local credential filename ignored', () => {
+    const ignore = readFileSync(resolve(root, '.gitignore'), 'utf8')
+    expect(ignore).toContain('local/*.local.json')
+    expect(ignore).toContain('user.json')
+  })
+})

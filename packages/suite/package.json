@@ -1,0 +1,33 @@
+{
+  "name": "@panda-ai/dsh-suite",
+  "displayName": "PandaAI Suite",
+  "description": "Complete PandaAI financial-data experience for DeepSeek Harness",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": { "types": "./lib/types/index.d.ts", "default": "./lib/index.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["lib", "cordis.patch.yml", "README.md", "README.zh.md"],
+  "engines": { "node": "^22.19.0 || >=24.0.0" },
+  "scripts": {
+    "build": "pnpm run clean && tsc -p tsconfig.build.json && tsdown",
+    "clean": "node -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\"",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dependencies": {
+    "@panda-ai/dsh-connect": "workspace:0.1.0",
+    "@panda-ai/dsh-data": "workspace:0.1.0",
+    "@panda-ai/dsh-data-view": "workspace:0.1.0",
+    "@panda-ai/dsh-experience": "workspace:0.1.0",
+    "@panda-ai/dsh-research": "workspace:0.1.0"
+  },
+  "peerDependencies": { "@deepseek-ai/cordis": "^4.0.0" },
+  "devDependencies": { "@deepseek-ai/cordis": "^4.0.1" },
+  "keywords": ["pandaai", "pandadata", "financial-data", "dsh", "deepseek-harness", "dsh-plugin"],
+  "license": "UNLICENSED"
+}
