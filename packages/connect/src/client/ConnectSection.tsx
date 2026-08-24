@@ -28,7 +28,7 @@ export function ConnectSection({ rpc }: Props) {
   const refresh = useCallback(async () => {
     try {
       const status = await call<PandaAIConnectStatus>(rpc, 'status')
-      setState(current => ({ ...status, loading: false, message: undefined, authorizationUrl: current.inFlight ? current.authorizationUrl : undefined }))
+      setState(current => ({ ...status, loading: false, message: undefined, authorizationUrl: status.inFlight && current.inFlight ? current.authorizationUrl : undefined }))
     } catch (error) {
       setState(current => ({ ...current, loading: false, message: displayError(error) }))
     }
@@ -51,6 +51,12 @@ export function ConnectSection({ rpc }: Props) {
       setState(current => ({ ...current, loading: false, message: displayError(error) }))
     }
   }
+  const cancelAuthorization = async (): Promise<void> => {
+    setState(current => ({ ...current, loading: true, message: '正在取消授权…' }))
+    try { await call(rpc, 'cancel'); await refresh() } catch (error) {
+      setState(current => ({ ...current, loading: false, message: displayError(error) }))
+    }
+  }
 
   return <section className="pandaai-connect-page">
     <header><span className="pandaai-connect-badge">P</span><div><h2>PandaAI Connect</h2><p>安全连接 PandaData 金融数据服务</p></div></header>
@@ -63,7 +69,7 @@ export function ConnectSection({ rpc }: Props) {
     {state.message !== undefined && <p className="pandaai-connect-message" role="status">{state.message}</p>}
     {state.authorizationUrl !== undefined && <p className="pandaai-connect-auth-link"><a href={state.authorizationUrl} target="_blank" rel="noreferrer">如果授权页面没有自动打开，点击这里继续</a></p>}
     <div className="pandaai-connect-actions">
-      <button type="button" disabled={state.loading || state.inFlight} onClick={() => { void (state.connected ? disconnect() : begin()) }}>{state.loading ? '处理中…' : state.inFlight ? '等待授权…' : state.connected ? '断开连接' : '连接 PandaData'}</button>
+      <button type="button" disabled={state.loading || !state.writable} onClick={() => { void (state.inFlight ? cancelAuthorization() : state.connected ? disconnect() : begin()) }}>{state.loading ? '处理中…' : state.inFlight ? '取消授权' : state.connected ? '断开连接' : '连接 PandaData'}</button>
       <button type="button" disabled={state.loading} onClick={() => { void refresh() }}>刷新状态</button>
     </div>
   </section>

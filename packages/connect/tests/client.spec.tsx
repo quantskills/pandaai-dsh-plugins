@@ -37,4 +37,20 @@ describe('PandaAI Connect client', () => {
     await waitFor(() => { expect(screen.getByText('未连接')).toBeTruthy() })
     expect(rpc.call).toHaveBeenCalledWith('/pandaai-connect', 'disconnect', {})
   })
+
+  it('cancels an in-flight authorization so it can be retried', async () => {
+    let inFlight = true
+    const rpc = {
+      call: vi.fn(async (_channel: string, endpoint: string) => {
+        if (endpoint === 'cancel') inFlight = false
+        return { ok: true, value: { state: inFlight ? 'authorizing' : 'disconnected', connected: false, inFlight, writable: true, serverUrl: 'PandaData' } }
+      }),
+    }
+    render(<ConnectSection rpc={rpc as never} />)
+    await screen.findByText('等待授权')
+    fireEvent.click(screen.getByRole('button', { name: '取消授权' }))
+    await waitFor(() => { expect(screen.getByText('未连接')).toBeTruthy() })
+    expect(rpc.call).toHaveBeenCalledWith('/pandaai-connect', 'cancel', {})
+    expect(screen.getByRole('button', { name: '连接 PandaData' })).toBeTruthy()
+  })
 })

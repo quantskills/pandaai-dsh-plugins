@@ -315,10 +315,22 @@ export class PandaAIConnectService extends Service {
   }
 
   async disconnect(): Promise<void> {
+    await this.cancel()
+    await this.ctx.credentials.deleteRecord(PANDADATA_CREDENTIAL_KEY)
+  }
+
+  /** Stop the current browser authorization attempt without deleting a grant. */
+  async cancel(): Promise<void> {
     this.ctx.authorization.cancel(PANDADATA_CREDENTIAL_KEY)
     this.callbacks.cancel()
     this.lastError = undefined
-    await this.ctx.credentials.deleteRecord(PANDADATA_CREDENTIAL_KEY)
+    // AuthorizationService.cancel() aborts the flow but does not await its
+    // cleanup. Wait briefly so the next click can start a fresh attempt rather
+    // than racing the previous flow's finally block.
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (!(this.ctx.authorization.describe(PANDADATA_CREDENTIAL_KEY)?.inFlight ?? false)) return
+      await new Promise<void>(resolve => { setTimeout(resolve, 25).unref?.() })
+    }
   }
 
   async authorize(session: AuthorizationSession): Promise<void> {
@@ -393,6 +405,7 @@ export function apply(ctx: Context): void {
       switch (endpoint) {
         case 'status': return { ok: true, value: await service.status() }
         case 'begin': return { ok: true, value: await service.begin() }
+        case 'cancel': await service.cancel(); return { ok: true, value: await service.status() }
         case 'disconnect': await service.disconnect(); return { ok: true, value: await service.status() }
         default: return { ok: false, error: { code: 'bad-request', message: `unknown PandaAI Connect endpoint: ${endpoint}`, details: { issues: [] } } }
       }
