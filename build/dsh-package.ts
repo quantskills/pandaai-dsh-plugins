@@ -2,11 +2,12 @@
 
 import { readFile } from 'node:fs/promises'
 import { Buffer } from 'node:buffer'
-import { dirname, resolve } from 'node:path'
+import { dirname, extname, resolve } from 'node:path'
 import type { Plugin, UserConfig } from 'tsdown'
 
 const INLINE_CSS_PREFIX = '\0pandaai-inline-style:'
 const INLINE_CSS_QUERY = '?inline'
+const INLINE_ASSET_QUERY = '?data-url'
 
 const CLIENT_EXTERNALS = new Set([
   'react',
@@ -41,6 +42,26 @@ function inlineCssPlugin(): Plugin {
       const file = Buffer.from(id.slice(INLINE_CSS_PREFIX.length), 'base64url').toString('utf8')
       this.addWatchFile(file)
       return `export default ${JSON.stringify(await readFile(file, 'utf8'))};`
+    },
+  }
+}
+
+/** Inline small package-owned binary artwork into the browser bundle as a data URL. */
+function inlineAssetPlugin(): Plugin {
+  return {
+    name: 'pandaai-inline-asset-data-url',
+    resolveId(source, importer) {
+      if (!source.endsWith(INLINE_ASSET_QUERY) || importer === undefined) return null
+      const file = resolve(dirname(importer), source.slice(0, -INLINE_ASSET_QUERY.length))
+      return `${INLINE_ASSET_QUERY}:${Buffer.from(file).toString('base64url')}`
+    },
+    async load(id) {
+      if (!id.startsWith(`${INLINE_ASSET_QUERY}:`)) return null
+      const file = Buffer.from(id.slice(`${INLINE_ASSET_QUERY}:`.length), 'base64url').toString('utf8')
+      this.addWatchFile(file)
+      const mime = extname(file).toLowerCase() === '.svg' ? 'image/svg+xml' : 'image/webp'
+      const data = (await readFile(file)).toString('base64')
+      return `export default ${JSON.stringify(`data:${mime};base64,${data}`)};`
     },
   }
 }
@@ -90,7 +111,7 @@ export function dshClientPackage(options: DshClientPackageOptions): UserConfig[]
         'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
         'process.env.DSH_CLIENT_BUILD_PROFILE': JSON.stringify(process.env.DSH_CLIENT_BUILD_PROFILE ?? 'official'),
       },
-      plugins: [inlineCssPlugin()],
+      plugins: [inlineCssPlugin(), inlineAssetPlugin()],
       outputOptions: {
         entryFileNames: 'client.js',
         banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(options.id)}, factory: (require) => {`,

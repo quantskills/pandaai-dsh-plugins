@@ -1,23 +1,24 @@
 import type { HeroBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SidebarBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import logoUrl from './assets/pandaai-logo.svg?data-url'
 
 type PandaAIBrandMarkProps = HeroBrandMarkOwnerProps & SidebarBrandMarkOwnerProps
+export const PANDAAI_LOGO_URL = logoUrl
 
-/** Temporary code-native mark that can be replaced by final PandaAI artwork. */
+/** PandaAI artwork used by the sidebar and conversation hero brand slots. */
 export function PandaAIBrandMark({ size, className, markText = 'P' }: PandaAIBrandMarkProps & { markText?: string }) {
   const classes = ['pandaai-brand-mark', className].filter(Boolean).join(' ')
   return (
-    <svg
+    <img
       aria-label="PandaAI"
       className={classes}
       height={size}
       role="img"
-      viewBox="0 0 32 32"
+      src={PANDAAI_LOGO_URL}
+      style={{ height: size, width: size }}
       width={size}
     >
-      <rect x="2" y="2" width="28" height="28" rx="9" fill="currentColor" />
-      <text x="16" y="21" textAnchor="middle" fill="white" fontSize="15" fontFamily="system-ui" fontWeight="800">{markText}</text>
-    </svg>
+    </img>
   )
 }
 

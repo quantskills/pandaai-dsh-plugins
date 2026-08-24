@@ -9,6 +9,7 @@ import { createElement } from 'react'
 import { PandaAIBrandMark, PandaAIBrandName } from './Brand'
 import { resolveExperienceConfig } from './config'
 import { ExperienceSection } from './ExperienceSection'
+import backgroundUrl from './assets/pandaai.webp?data-url'
 import styles from './styles.css?inline'
 
 /** Required Client services. */
@@ -18,7 +19,7 @@ function installStyles(): () => void {
   if (typeof document === 'undefined') return () => {}
   const tag = document.createElement('style')
   tag.dataset.pandaaiPlugin = '@panda-ai/dsh-experience'
-  tag.textContent = styles
+  tag.textContent = `${styles}\n:root{--pandaai-experience-background-image:url("${backgroundUrl}")}`
   document.head.append(tag)
   return () => { tag.remove() }
 }

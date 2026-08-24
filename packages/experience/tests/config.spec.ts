@@ -18,10 +18,10 @@ describe('PandaAI Experience configuration', () => {
     expect(config.quickTasks).toEqual(DEFAULT_EXPERIENCE_CONFIG.quickTasks)
   })
 
-  it('renders an accessible code-native development mark and configurable wordmark', () => {
+  it('renders the supplied artwork and configurable wordmark', () => {
     const mark = PandaAIBrandMark({ size: 32, markText: 'PA' })
     expect(mark.props['aria-label']).toBe('PandaAI')
-    expect(mark.props.children[1].props.children).toBe('PA')
+    expect(mark.props.src).toMatch(/^data:image\/svg\+xml(?:;base64,|,)/u)
     expect(PandaAIBrandName({ brandName: 'PandaAI Pro' }).props.children).toBe('PandaAI Pro')
   })
 })

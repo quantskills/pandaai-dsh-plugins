@@ -43,7 +43,7 @@ See [SECURITY.md](SECURITY.md), the [architecture](docs/architecture.zh.md), [co
 
 ## Known boundaries
 
-- The RC ships a replaceable code-native “P” development mark, not final PandaAI artwork.
+- The Experience plugin embeds the supplied PandaAI logo and astronaut background in its browser bundle; replacing artwork remains a source-level customization.
 - Runtime extensions can brand the DSH sidebar, hero, and theme, but not the browser title, favicon, or PWA manifest. A full PandaAI Web distribution is a later product layer.
 - A real PandaData SDK query has passed. The official MCP OAuth acceptance step still requires the user to authorize in their browser.
 - All packages remain `UNLICENSED` until the owner selects a license and approves publication.
