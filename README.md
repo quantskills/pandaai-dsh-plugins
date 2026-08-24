@@ -8,6 +8,14 @@ Repository: [github.com/lxj808624/pandaai-dsh-plugins](https://github.com/lxj808
 
 [中文](README.zh.md)
 
+## Prerequisite: install DeepSeek Harness first
+
+PandaAI plugins run inside DeepSeek Harness, so install and launch the Harness before installing this repository:
+
+- [Official Harness quick start](https://www.deepseek.com/harness/en/) — launch the Web UI with `npx @deepseek-ai/dsh web`.
+- [DeepSeek Harness source repository](https://github.com/deepseek-ai/deepseek-harness) — source, releases, and setup details.
+- [Harness plugin documentation](https://deepseek-harness.github.io/deepseek-harness/develop/basic/) — plugin forms, configuration, development, packaging, and installation.
+
 | Display name | Package | Capability |
 | --- | --- | --- |
 | PandaAI Connect | `@panda-ai/dsh-connect` | PandaData OAuth 2.1/PKCE, Host-only credentials, refresh/disconnect, redacted status UI |

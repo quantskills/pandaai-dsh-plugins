@@ -8,6 +8,14 @@ PandaAI 官方金融数据与研究体验的独立第三方 DeepSeek Harness 插
 
 [English](README.md)
 
+## 前置要求：先安装 DeepSeek Harness
+
+PandaAI 插件运行在 DeepSeek Harness 中，因此请先安装并启动 Harness，再安装本仓库的 PandaAI 插件：
+
+- [DeepSeek Harness 官方快速开始](https://www.deepseek.com/harness/) —— 使用 `npx @deepseek-ai/dsh web` 启动 Web UI。
+- [DeepSeek Harness 官方源码仓库](https://github.com/deepseek-ai/deepseek-harness) —— 查看源码、版本和安装说明。
+- [Harness 插件官方文档](https://deepseek-harness.github.io/deepseek-harness/develop/basic/) —— 了解插件形态、配置、开发、打包与安装。
+
 ## 首期插件
 
 | 用户看到的名称 | npm 包 | 主要能力 |
