@@ -10,7 +10,7 @@ export interface PandaAIExperienceConfig {
 
 export const DEFAULT_EXPERIENCE_CONFIG: PandaAIExperienceConfig = Object.freeze({
   brandName: 'PandaAI',
-  markText: 'P',
+  markText: '',
   primaryLight: '#087f5b',
   primaryDark: '#63e6be',
   welcome: '用 PandaData 开始一项可追溯的金融研究',

@@ -6,7 +6,7 @@ type PandaAIBrandMarkProps = HeroBrandMarkOwnerProps & SidebarBrandMarkOwnerProp
 export const PANDAAI_LOGO_URL = logoUrl
 
 /** PandaAI artwork used by the sidebar and conversation hero brand slots. */
-export function PandaAIBrandMark({ size, className, markText = 'P' }: PandaAIBrandMarkProps & { markText?: string }) {
+export function PandaAIBrandMark({ size, className }: PandaAIBrandMarkProps & { markText?: string }) {
   const classes = ['pandaai-brand-mark', className].filter(Boolean).join(' ')
   return (
     <img

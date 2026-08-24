@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { ClientConnectionRpc } from '@deepseek-ai/dsh-client-connection/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { formatCell, modelFromBlock, rowsToCsv, sortRows, type SortDirection } from './data-model'
+import logoUrl from './assets/pandaai-logo.svg?data-url'
 
 const TITLES: Record<string, string> = {
   mcp__pandadata__auth_status: 'PandaData 认证状态',
@@ -109,7 +110,7 @@ export function PandaDataToolView({ toolName, block, inspect, rpc }: ToolCallVie
     setResearchMessage('请选择研究工作区。')
   }
   return <details className="pandaai-data-tool" open={model.done && model.rows.length > 0}>
-    <summary><span className={model.error ? 'is-error' : model.done ? 'is-ok' : 'is-running'}>P</span><strong>{TITLES[toolName] ?? 'PandaAI Data'}</strong><small>{typeof summary === 'string' ? summary : model.done ? `${model.rowCount} rows` : '运行中…'}</small></summary>
+    <summary><span className={model.error ? 'is-error' : model.done ? 'is-ok' : 'is-running'}><img src={logoUrl} alt="" /></span><strong>{TITLES[toolName] ?? 'PandaAI Data'}</strong><small>{typeof summary === 'string' ? summary : model.done ? `${model.rowCount} rows` : '运行中…'}</small></summary>
     <div className="pandaai-data-body">
       {model.rows.length > 0 ? <>
         <div className="pandaai-data-toolbar"><span>{model.rowCount} 行 · {model.columns.length} 列{model.truncated ? ` · 当前展示前 ${model.rows.length} 行` : ''}</span><button type="button" onClick={copy}>复制</button><button type="button" onClick={exportJson}>JSON</button><button type="button" onClick={exportCsv}>CSV</button>{rpc !== undefined && <button type="button" onClick={() => { void prepareResearch().catch(error => { setResearchMessage(error instanceof Error ? error.message : String(error)) }) }}>保存到 Research</button>}{inspect !== undefined && <button type="button" onClick={inspect}>查看轨迹</button>}</div>

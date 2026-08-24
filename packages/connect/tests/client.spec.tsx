@@ -16,6 +16,7 @@ describe('PandaAI Connect client', () => {
     }
     render(<ConnectSection rpc={rpc as never} />)
     await screen.findByText('未连接')
+    expect(document.querySelector('.pandaai-connect-badge img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml(?:;base64,|,)/u)
     expect(screen.getByText(/令牌仅保存在/u)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '连接 PandaData' }))
     await screen.findByText(/新页面完成/u)

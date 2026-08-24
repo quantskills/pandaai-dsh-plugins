@@ -36,6 +36,7 @@ describe('PandaAI Data View client', () => {
       }),
     }
     render(<PandaDataToolView toolName="mcp__pandadata__call_pandadata" block={block()} rpc={rpc as never} />)
+    expect(document.querySelector('.pandaai-data-tool>summary>span img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml(?:;base64,|,)/u)
     expect(screen.getByText(/205 行/u)).toBeTruthy()
     expect(screen.getByText('2025-01-01')).toBeTruthy()
     expect(screen.queryByText('2025-01-60')).toBeNull()

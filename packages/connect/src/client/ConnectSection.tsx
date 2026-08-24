@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ClientConnectionRpc } from '@deepseek-ai/dsh-client-connection/client'
 import type { PandaAIConnectStatus } from '../types.js'
 import { PANDAAI_CONNECT_CHANNEL } from '../constants.js'
+import logoUrl from './assets/pandaai-logo.svg?data-url'
 
 interface Props { rpc: ClientConnectionRpc }
 
@@ -59,7 +60,7 @@ export function ConnectSection({ rpc }: Props) {
   }
 
   return <section className="pandaai-connect-page">
-    <header><span className="pandaai-connect-badge">P</span><div><h2>PandaAI Connect</h2><p>安全连接 PandaData 金融数据服务</p></div></header>
+    <header><span className="pandaai-connect-badge"><img src={logoUrl} alt="" /></span><div><h2>PandaAI Connect</h2><p>安全连接 PandaData 金融数据服务</p></div></header>
     <div className="pandaai-connect-card">
       <div><strong>{state.state === 'connected' ? '已连接' : state.state === 'expiring' ? '授权即将过期' : state.state === 'authorizing' ? '等待授权' : state.state === 'reauthorize' ? '需要重新授权' : state.state === 'unavailable' ? '凭据存储不可用' : '未连接'}</strong><small>{state.serverUrl || 'PandaData MCP'}{state.expiresAt === undefined ? '' : ` · 到期 ${new Date(state.expiresAt).toLocaleString()}`}</small></div>
       <span className={state.connected ? 'is-connected' : 'is-offline'}>{state.connected ? 'Connected' : state.inFlight ? 'Authorizing' : 'Offline'}</span>
