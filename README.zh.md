@@ -6,6 +6,8 @@ PandaAI 官方金融数据与研究体验的独立第三方 DeepSeek Harness 插
 
 仓库地址：[github.com/lxj808624/pandaai-dsh-plugins](https://github.com/lxj808624/pandaai-dsh-plugins)
 
+[English](README.md)
+
 ## 首期插件
 
 | 用户看到的名称 | npm 包 | 主要能力 |
@@ -78,6 +80,6 @@ pnpm verify:pandadata     # 使用被忽略的本地文件执行 PandaData SDK l
 
 ## 贡献者
 
-本项目由 PandaAI 项目维护者和社区贡献者共同维护。提交贡献前请阅读 [SECURITY.md](SECURITY.md)，并遵守仓库的数据处理规则。
+本项目由 PandaAI 项目贡献者 `liuxiangjun` 维护。如有问题，可[提交 Issue](https://github.com/lxj808624/pandaai-dsh-plugins/issues)。
 
-[English](README.md) · [完整实施计划](PLAN.md) · [变更记录](CHANGELOG.md)
+[完整实施计划](PLAN.md) · [变更记录](CHANGELOG.md)

@@ -6,6 +6,8 @@ Current version: `0.1.0` Release Candidate. The packages are not published to np
 
 Repository: [github.com/lxj808624/pandaai-dsh-plugins](https://github.com/lxj808624/pandaai-dsh-plugins)
 
+[中文](README.zh.md)
+
 | Display name | Package | Capability |
 | --- | --- | --- |
 | PandaAI Connect | `@panda-ai/dsh-connect` | PandaData OAuth 2.1/PKCE, Host-only credentials, refresh/disconnect, redacted status UI |
@@ -52,6 +54,6 @@ See [SECURITY.md](SECURITY.md), the [architecture](docs/architecture.zh.md), [co
 
 ## Contributors
 
-This project is maintained by the PandaAI project owner and community contributors. Contributions should follow [SECURITY.md](SECURITY.md) and preserve the repository's data-handling rules.
+This project is maintained by PandaAI project contributor `liuxiangjun`. If you find a problem, please [open an issue](https://github.com/lxj808624/pandaai-dsh-plugins/issues).
 
-[中文](README.zh.md) · [Implementation plan](PLAN.md) · [Changelog](CHANGELOG.md)
+[Implementation plan](PLAN.md) · [Changelog](CHANGELOG.md)
