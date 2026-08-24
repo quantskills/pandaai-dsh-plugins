@@ -4,6 +4,7 @@ export interface PandaAIExperienceConfig {
   primaryLight: string
   primaryDark: string
   welcome: string
+  heroHeadline: string
   quickTasks: string[]
 }
 
@@ -13,6 +14,7 @@ export const DEFAULT_EXPERIENCE_CONFIG: PandaAIExperienceConfig = Object.freeze(
   primaryLight: '#087f5b',
   primaryDark: '#63e6be',
   welcome: '用 PandaData 开始一项可追溯的金融研究',
+  heroHeadline: '让世界看见你的alpha',
   quickTasks: [
     '查找可以获取 A 股日线行情的 PandaData 方法，并先阅读方法文档。',
     '查询指定公司的财务指标，注明来源、参数与数据截止日期。',
@@ -42,6 +44,7 @@ export function resolveExperienceConfig(value: unknown): PandaAIExperienceConfig
     primaryLight: color(input.primaryLight, DEFAULT_EXPERIENCE_CONFIG.primaryLight),
     primaryDark: color(input.primaryDark, DEFAULT_EXPERIENCE_CONFIG.primaryDark),
     welcome: text(input.welcome, DEFAULT_EXPERIENCE_CONFIG.welcome, 160),
+    heroHeadline: text(input.heroHeadline, DEFAULT_EXPERIENCE_CONFIG.heroHeadline, 80),
     quickTasks: tasks.length > 0 ? tasks : DEFAULT_EXPERIENCE_CONFIG.quickTasks,
   }
 }

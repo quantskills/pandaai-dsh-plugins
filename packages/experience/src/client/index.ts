@@ -10,6 +10,7 @@ import { PandaAIBrandMark, PandaAIBrandName } from './Brand'
 import { resolveExperienceConfig } from './config'
 import { ExperienceSection } from './ExperienceSection'
 import backgroundUrl from './assets/pandaai.webp?data-url'
+import { installHeroHeadline } from './hero'
 import styles from './styles.css?inline'
 
 /** Required Client services. */
@@ -30,6 +31,7 @@ export function apply(ctx: ClientContext): void {
   const BrandMark = (props: Parameters<typeof PandaAIBrandMark>[0]) => PandaAIBrandMark({ ...props, markText: config.markText })
   const BrandName = () => PandaAIBrandName({ brandName: config.brandName })
   ctx.effect(installStyles, 'pandaai-experience: styles')
+  ctx.effect(() => installHeroHeadline(config.heroHeadline), 'pandaai-experience: hero headline')
   ctx.effect(() => ctx.theme.overrideTokens('@panda-ai/dsh-experience', {
     '--dsw-alias-brand-primary': { light: config.primaryLight, dark: config.primaryDark },
     '--dsw-alias-state-success-primary': { light: '#087f5b', dark: '#63e6be' },

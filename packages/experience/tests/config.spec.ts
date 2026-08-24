@@ -8,7 +8,7 @@ describe('PandaAI Experience configuration', () => {
     expect(resolveExperienceConfig({
       brandName: 'PandaAI Pro', markText: 'PA', primaryLight: '#123456', primaryDark: 'rgb(1, 2, 3)',
       quickTasks: ['任务一', '', 7, '任务二'],
-    })).toMatchObject({ brandName: 'PandaAI Pro', markText: 'PA', primaryLight: '#123456', primaryDark: 'rgb(1, 2, 3)', quickTasks: ['任务一', '任务二'] })
+    })).toMatchObject({ brandName: 'PandaAI Pro', markText: 'PA', primaryLight: '#123456', primaryDark: 'rgb(1, 2, 3)', heroHeadline: '让世界看见你的alpha', quickTasks: ['任务一', '任务二'] })
   })
 
   it('rejects unsafe color strings and bounds public copy', () => {
