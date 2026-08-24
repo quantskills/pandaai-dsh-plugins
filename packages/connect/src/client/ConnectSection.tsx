@@ -5,7 +5,15 @@ import { PANDAAI_CONNECT_CHANNEL } from '../constants.js'
 
 interface Props { rpc: ClientConnectionRpc }
 
-type ViewState = PandaAIConnectStatus & { loading: boolean; message: string | undefined }
+type ViewState = PandaAIConnectStatus & { loading: boolean; message: string | undefined; authorizationUrl: string | undefined }
+
+function displayError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error)
+  if (/failed to fetch|networkerror|load failed/iu.test(raw)) {
+    return '无法连接 PandaData 服务，请检查本机网络后重试。'
+  }
+  return raw
+}
 
 async function call<T>(rpc: ClientConnectionRpc, endpoint: string): Promise<T> {
   const result = await rpc.call(PANDAAI_CONNECT_CHANNEL, endpoint, {})
@@ -15,14 +23,14 @@ async function call<T>(rpc: ClientConnectionRpc, endpoint: string): Promise<T> {
 
 export function ConnectSection({ rpc }: Props) {
   const [state, setState] = useState<ViewState>({
-    loading: true, state: 'disconnected', connected: false, inFlight: false, writable: false, serverUrl: '', message: undefined,
+    loading: true, state: 'disconnected', connected: false, inFlight: false, writable: false, serverUrl: '', message: undefined, authorizationUrl: undefined,
   })
   const refresh = useCallback(async () => {
     try {
       const status = await call<PandaAIConnectStatus>(rpc, 'status')
-      setState({ ...status, loading: false, message: undefined })
+      setState(current => ({ ...status, loading: false, message: undefined, authorizationUrl: current.inFlight ? current.authorizationUrl : undefined }))
     } catch (error) {
-      setState(current => ({ ...current, loading: false, message: error instanceof Error ? error.message : String(error) }))
+      setState(current => ({ ...current, loading: false, message: displayError(error) }))
     }
   }, [rpc])
   useEffect(() => { void refresh() }, [refresh])
@@ -32,15 +40,15 @@ export function ConnectSection({ rpc }: Props) {
     try {
       const result = await call<{ status: 'connected' | 'waiting'; authorizationUrl?: string }>(rpc, 'begin')
       if (result.authorizationUrl !== undefined) window.open(result.authorizationUrl, '_blank', 'noopener,noreferrer')
-      setState(current => ({ ...current, loading: false, inFlight: result.status === 'waiting', message: result.status === 'waiting' ? '请在新页面完成 PandaData 授权，然后刷新状态。' : '连接成功。' }))
+      setState(current => ({ ...current, loading: false, state: result.status === 'waiting' ? 'authorizing' : 'connected', inFlight: result.status === 'waiting', authorizationUrl: result.authorizationUrl, message: result.status === 'waiting' ? '请在新页面完成 PandaData 授权，然后刷新状态。' : '连接成功。' }))
     } catch (error) {
-      setState(current => ({ ...current, loading: false, message: error instanceof Error ? error.message : String(error) }))
+      setState(current => ({ ...current, loading: false, message: displayError(error) }))
     }
   }
   const disconnect = async (): Promise<void> => {
     setState(current => ({ ...current, loading: true, message: undefined }))
     try { await call(rpc, 'disconnect'); await refresh() } catch (error) {
-      setState(current => ({ ...current, loading: false, message: error instanceof Error ? error.message : String(error) }))
+      setState(current => ({ ...current, loading: false, message: displayError(error) }))
     }
   }
 
@@ -52,9 +60,10 @@ export function ConnectSection({ rpc }: Props) {
     </div>
     <p className="pandaai-connect-note">OAuth 令牌仅保存在 DeepSeek Harness 的本地凭据存储中，不会发送到浏览器插件。</p>
     {state.lastError !== undefined && <p className="pandaai-connect-error">{state.lastError}</p>}
-    {state.message !== undefined && <p role="status">{state.message}</p>}
+    {state.message !== undefined && <p className="pandaai-connect-message" role="status">{state.message}</p>}
+    {state.authorizationUrl !== undefined && <p className="pandaai-connect-auth-link"><a href={state.authorizationUrl} target="_blank" rel="noreferrer">如果授权页面没有自动打开，点击这里继续</a></p>}
     <div className="pandaai-connect-actions">
-      <button type="button" disabled={state.loading} onClick={() => { void (state.connected ? disconnect() : begin()) }}>{state.loading ? '处理中…' : state.connected ? '断开连接' : '连接 PandaData'}</button>
+      <button type="button" disabled={state.loading || state.inFlight} onClick={() => { void (state.connected ? disconnect() : begin()) }}>{state.loading ? '处理中…' : state.inFlight ? '等待授权…' : state.connected ? '断开连接' : '连接 PandaData'}</button>
       <button type="button" disabled={state.loading} onClick={() => { void refresh() }}>刷新状态</button>
     </div>
   </section>

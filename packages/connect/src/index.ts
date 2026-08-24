@@ -16,6 +16,7 @@ import {
   type OAuthClientProvider,
   type OAuthDiscoveryState,
 } from '@modelcontextprotocol/sdk/client/auth.js'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -182,9 +183,15 @@ export class OAuthCallbackBroker {
   private pending: PendingCallback | undefined
 
   begin(state: string, signal: AbortSignal, timeoutMs = 5 * 60_000): Promise<string> {
-    if (signal.aborted) return Promise.reject(new Error('authorization cancelled'))
+    if (signal.aborted) {
+      const rejected = Promise.reject<string>(new Error('authorization cancelled'))
+      // A flow may be withdrawn before it starts awaiting the callback. Mark
+      // the rejection as handled while preserving it for the eventual caller.
+      void rejected.catch(() => {})
+      return rejected
+    }
     this.cancel(new Error('authorization replaced by a newer attempt'))
-    return new Promise<string>((resolve, reject) => {
+    const pending = new Promise<string>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       const onAbort = (): void => { this.cancel(new Error('authorization cancelled')) }
       const cleanup = (): void => {
@@ -210,6 +217,11 @@ export class OAuthCallbackBroker {
       }, timeoutMs)
       timer.unref?.()
     })
+    // `authorize()` cancels this promise when a transport fails before it
+    // reaches the callback. Keep that expected cleanup from becoming an
+    // unhandled rejection that terminates the Host process.
+    void pending.catch(() => {})
+    return pending
   }
 
   accept(url: URL): OAuthCallbackResult {
@@ -316,22 +328,33 @@ export class PandaAIConnectService extends Service {
     const provider = new PandaDataOAuthProvider(this.ctx, this.callbackUrl(), state, authorizationUrl => {
       session.notify({ message: '请在浏览器中完成 PandaData 授权', url: authorizationUrl.toString() })
     })
-    const transport = new StreamableHTTPClientTransport(new URL(PANDADATA_MCP_URL), { authProvider: provider })
+    const createConnection = (): { client: Client; transport: StreamableHTTPClientTransport } => {
+      const transport = new StreamableHTTPClientTransport(new URL(PANDADATA_MCP_URL), { authProvider: provider })
+      const client = new Client({ name: 'PandaAI Connect', version: '0.1.0' })
+      return { client, transport }
+    }
+    let connection = createConnection()
     try {
       try {
-        await transport.start()
+        // `transport.start()` only initializes the local transport. The MCP
+        // initialize request is what actually receives the 401 challenge and
+        // lets the SDK discover PandaData's OAuth authorization URL.
+        await connection.client.connect(connection.transport as unknown as Parameters<Client['connect']>[0])
       } catch (error) {
         if (!(error instanceof UnauthorizedError)) throw error
-        await transport.finishAuth(await code)
-        await transport.start()
+        await connection.transport.finishAuth(await code)
+        await connection.transport.close().catch(() => {})
+        connection = createConnection()
+        await connection.client.connect(connection.transport as unknown as Parameters<Client['connect']>[0])
       }
-      // A cached token can make start succeed without a write; record a successful validation.
+      // A cached token can make connect succeed without a write; record a successful validation.
       await this.ctx.credentials.modifyRecord(PANDADATA_CREDENTIAL_KEY, async current => ({
         kind: 'grant', payload: { ...readGrant(current), validatedAt: new Date().toISOString() },
       }))
     } finally {
       this.callbacks.cancel(new Error('authorization flow finished'))
-      await transport.close().catch(() => {})
+      await connection.client.close().catch(() => {})
+      await connection.transport.close().catch(() => {})
     }
   }
 
