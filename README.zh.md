@@ -2,7 +2,9 @@
 
 PandaAI 官方金融数据与研究体验的独立第三方 DeepSeek Harness 插件 monorepo。它不修改 DeepSeek Harness 主仓库，五个功能插件可单独安装，`PandaAI Suite` 提供推荐的一键组合装配。
 
-当前版本：`0.1.0` Release Candidate。npm 与远程仓库尚未对外发布；发布需要项目所有者另行授权。
+当前版本：`0.1.0` Release Candidate。npm 尚未发布；源码仓库目前以私有 GitHub 仓库形式维护，正式发布需要项目所有者另行授权。
+
+仓库地址：[github.com/lxj808624/pandaai-dsh-plugins](https://github.com/lxj808624/pandaai-dsh-plugins)
 
 ## 首期插件
 
@@ -10,8 +12,8 @@ PandaAI 官方金融数据与研究体验的独立第三方 DeepSeek Harness 插
 | --- | --- | --- |
 | PandaAI Connect | `@panda-ai/dsh-connect` | PandaData OAuth 2.1/PKCE、Host 凭据存储、刷新/断开、脱敏状态页 |
 | PandaAI Data | `@panda-ai/dsh-data` | 官方 PandaData MCP 六个元工具、严格搜索→文档→调用工作流、来源信封、大结果 Spill 兼容 |
-| PandaAI Data View | `@panda-ai/dsh-data-view` | 金融表格、排序、分页、列显隐、错误说明、CSV/JSON、保存到 Research |
-| PandaAI Experience | `@panda-ai/dsh-experience` | PandaAI 运行时品牌、浅/深色令牌、常用金融任务入口、可替换开发素材 |
+| PandaAI Data View | `@panda-ai/dsh-data-view` | 金融表格、PandaAI 结果徽标、排序、分页、列显隐、错误说明、CSV/JSON、保存到 Research |
+| PandaAI Experience | `@panda-ai/dsh-experience` | 提供的 PandaAI Logo 与宇航员背景、运行时品牌、浅/深色令牌、常用金融任务入口 |
 | PandaAI Research | `@panda-ai/dsh-research` | 持久化工作区、筛选/排序、五类图表、来源区分、CSV/XLSX/Markdown/HTML |
 | PandaAI Suite | `@panda-ai/dsh-suite` | 按依赖顺序组合以上五个插件 |
 
@@ -69,9 +71,13 @@ pnpm verify:pandadata     # 使用被忽略的本地文件执行 PandaData SDK l
 
 ## 当前边界
 
-- `0.1.0` 使用可替换的代码生成 “P” 开发标记；正式 PandaAI Logo 尚未写入。
+- `0.1.0` 已将提供的 PandaAI Logo 和宇航员背景嵌入 Experience；Connect 与 Data View 的独立浏览器 Bundle 也内置 Logo。
 - 运行时插件可以替换 DSH 的侧边栏/会话品牌和主题，不能安全地替换浏览器标题、favicon 与 PWA manifest；完整白标属于后续 PandaAI Web 分发版。
 - PandaData SDK 真实账号查询已通过；官方 MCP OAuth 的最后一步必须由用户在浏览器亲自授权，不能用密码脚本代替。
 - 当前许可证为 `UNLICENSED`。在明确许可证、npm scope 所有权和发布渠道前不得对外发布。
+
+## 贡献者
+
+本项目由 PandaAI 项目维护者和社区贡献者共同维护。提交贡献前请阅读 [SECURITY.md](SECURITY.md)，并遵守仓库的数据处理规则。
 
 [English](README.md) · [完整实施计划](PLAN.md) · [变更记录](CHANGELOG.md)

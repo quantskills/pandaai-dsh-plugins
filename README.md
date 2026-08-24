@@ -2,14 +2,16 @@
 
 An independent third-party DeepSeek Harness plugin monorepo for PandaAI financial data and research. It makes no changes to the upstream Harness repository. Five feature plugins can be installed independently, while `PandaAI Suite` is the recommended composed bundle.
 
-Current version: `0.1.0` Release Candidate. The packages and repository have not been published externally; publication requires separate owner approval.
+Current version: `0.1.0` Release Candidate. The packages are not published to npm. The source repository is maintained privately on GitHub during development; publication requires separate owner approval.
+
+Repository: [github.com/lxj808624/pandaai-dsh-plugins](https://github.com/lxj808624/pandaai-dsh-plugins)
 
 | Display name | Package | Capability |
 | --- | --- | --- |
 | PandaAI Connect | `@panda-ai/dsh-connect` | PandaData OAuth 2.1/PKCE, Host-only credentials, refresh/disconnect, redacted status UI |
 | PandaAI Data | `@panda-ai/dsh-data` | Six official PandaData MCP meta-tools, search→docs→call workflow, provenance, large-result spill compatibility |
-| PandaAI Data View | `@panda-ai/dsh-data-view` | Financial tables, sorting, paging, column visibility, CSV/JSON, Research handoff |
-| PandaAI Experience | `@panda-ai/dsh-experience` | Runtime PandaAI brand, light/dark tokens, common finance-task entry points |
+| PandaAI Data View | `@panda-ai/dsh-data-view` | Financial tables, PandaAI result marks, sorting, paging, column visibility, CSV/JSON, Research handoff |
+| PandaAI Experience | `@panda-ai/dsh-experience` | Supplied PandaAI logo and astronaut artwork, runtime brand, light/dark tokens, common finance-task entry points |
 | PandaAI Research | `@panda-ai/dsh-research` | Durable notebooks, filtering/sorting, five chart types, provenance, CSV/XLSX/Markdown/HTML |
 | PandaAI Suite | `@panda-ai/dsh-suite` | Ordered composition of all five plugins |
 
@@ -43,9 +45,13 @@ See [SECURITY.md](SECURITY.md), the [architecture](docs/architecture.zh.md), [co
 
 ## Known boundaries
 
-- The Experience plugin embeds the supplied PandaAI logo and astronaut background in its browser bundle; replacing artwork remains a source-level customization.
+- The Experience plugin embeds the supplied PandaAI logo and astronaut background in its browser bundle; Connect and Data View also embed the logo in their standalone browser bundles.
 - Runtime extensions can brand the DSH sidebar, hero, and theme, but not the browser title, favicon, or PWA manifest. A full PandaAI Web distribution is a later product layer.
 - A real PandaData SDK query has passed. The official MCP OAuth acceptance step still requires the user to authorize in their browser.
 - All packages remain `UNLICENSED` until the owner selects a license and approves publication.
+
+## Contributors
+
+This project is maintained by the PandaAI project owner and community contributors. Contributions should follow [SECURITY.md](SECURITY.md) and preserve the repository's data-handling rules.
 
 [中文](README.zh.md) · [Implementation plan](PLAN.md) · [Changelog](CHANGELOG.md)
