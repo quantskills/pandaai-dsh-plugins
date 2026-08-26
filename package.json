@@ -16,7 +16,7 @@
     "release:pack": "node scripts/pack-release.mjs",
     "release:report": "node scripts/generate-dependency-report.mjs",
     "audit:prod": "pnpm audit --prod --audit-level high",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "check": "pnpm run lint && pnpm run build && pnpm run typecheck && pnpm run test",
     "verify:pandadata": ".venv/bin/python scripts/verify-pandadata-live.py"
   },
   "engines": {

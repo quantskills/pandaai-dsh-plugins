@@ -13,14 +13,48 @@ const TITLES: Record<string, string> = {
   mcp__pandadata__call_pandadata: '调用 PandaData',
 }
 
-function download(name: string, type: string, text: string): void {
+export function download(name: string, type: string, text: string): void {
+  if (typeof URL.createObjectURL !== 'function') throw new Error('当前浏览器不支持文件下载。')
   const blob = new Blob([text], { type })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = name
-  anchor.click()
-  URL.revokeObjectURL(url)
+  anchor.rel = 'noopener'
+  anchor.style.display = 'none'
+  document.body.append(anchor)
+  try {
+    anchor.click()
+  } finally {
+    anchor.remove()
+    // Keep the object URL alive long enough for Chromium/WebKit to start the download.
+    window.setTimeout(() => { URL.revokeObjectURL(url) }, 1_000)
+  }
+}
+
+export async function copyText(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard !== undefined) {
+      await navigator.clipboard.writeText(text)
+      return
+    }
+  } catch {}
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.append(textarea)
+  try {
+    textarea.focus()
+    textarea.select()
+    if (typeof document.execCommand !== 'function' || !document.execCommand('copy')) {
+      throw new Error('当前浏览器不允许访问剪贴板。')
+    }
+  } finally {
+    textarea.remove()
+  }
 }
 
 const ERRORS = {
@@ -48,6 +82,7 @@ export function PandaDataToolView({ toolName, block, inspect, rpc }: ToolCallVie
   const [notebooks, setNotebooks] = useState<NotebookSummary[]>()
   const [notebookId, setNotebookId] = useState('')
   const [researchMessage, setResearchMessage] = useState('')
+  const [actionMessage, setActionMessage] = useState('')
   const pageSize = 50
   const visibleColumns = model.columns.filter(column => !hidden.has(column))
   const sortedRows = useMemo(
@@ -59,10 +94,26 @@ export function PandaDataToolView({ toolName, block, inspect, rpc }: ToolCallVie
   const visibleRows = sortedRows.slice(safePage * pageSize, (safePage + 1) * pageSize)
   const summary = Object.values(model.args).find(value => typeof value === 'string')
   const exportCsv = (): void => {
-    download(`pandadata-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8', `\uFEFF${rowsToCsv(sortedRows, visibleColumns)}`)
+    try {
+      download(`pandadata-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8', `\uFEFF${rowsToCsv(sortedRows, visibleColumns)}`)
+      setActionMessage('CSV 已开始下载。')
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : String(error))
+    }
   }
-  const exportJson = (): void => { download(`pandadata-${new Date().toISOString().slice(0, 10)}.json`, 'application/json;charset=utf-8', JSON.stringify(model.rows, null, 2)) }
-  const copy = (): void => { void navigator.clipboard?.writeText(rowsToCsv(sortedRows, visibleColumns)) }
+  const exportJson = (): void => {
+    try {
+      download(`pandadata-${new Date().toISOString().slice(0, 10)}.json`, 'application/json;charset=utf-8', JSON.stringify(model.rows, null, 2))
+      setActionMessage('JSON 已开始下载。')
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : String(error))
+    }
+  }
+  const copy = (): void => {
+    void copyText(rowsToCsv(sortedRows, visibleColumns))
+      .then(() => { setActionMessage('已复制到剪贴板。') })
+      .catch(error => { setActionMessage(error instanceof Error ? error.message : String(error)) })
+  }
   const changeSort = (column: string): void => {
     setPage(0)
     setSort(current => current?.column === column
@@ -114,6 +165,7 @@ export function PandaDataToolView({ toolName, block, inspect, rpc }: ToolCallVie
     <div className="pandaai-data-body">
       {model.rows.length > 0 ? <>
         <div className="pandaai-data-toolbar"><span>{model.rowCount} 行 · {model.columns.length} 列{model.truncated ? ` · 当前展示前 ${model.rows.length} 行` : ''}</span><button type="button" onClick={copy}>复制</button><button type="button" onClick={exportJson}>JSON</button><button type="button" onClick={exportCsv}>CSV</button>{rpc !== undefined && <button type="button" onClick={() => { void prepareResearch().catch(error => { setResearchMessage(error instanceof Error ? error.message : String(error)) }) }}>保存到 Research</button>}{inspect !== undefined && <button type="button" onClick={inspect}>查看轨迹</button>}</div>
+        {actionMessage !== '' && <p className="pandaai-data-action-message" role="status">{actionMessage}</p>}
         {notebooks !== undefined && <div className="pandaai-data-research"><select aria-label="PandaAI Research 工作区" value={notebookId} onChange={event => { setNotebookId(event.target.value) }}>{notebooks.map(notebook => <option value={notebook.id} key={notebook.id}>{notebook.title}</option>)}</select><button type="button" disabled={notebookId === ''} onClick={() => { void saveToResearch(notebookId).catch(error => { setResearchMessage(error instanceof Error ? error.message : String(error)) }) }}>确认保存</button></div>}
         {researchMessage !== '' && <p className="pandaai-data-research-message" role="status">{researchMessage}</p>}
         <details className="pandaai-data-columns"><summary>列显示</summary>{model.columns.map(column => <label key={column}><input type="checkbox" checked={!hidden.has(column)} onChange={() => { toggleColumn(column) }}/>{column}</label>)}</details>

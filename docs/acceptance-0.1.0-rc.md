@@ -21,10 +21,10 @@
 
 ```bash
 pnpm lint
+pnpm build
 pnpm typecheck
 pnpm test
 pnpm test:coverage
-pnpm build
 pnpm release:report
 pnpm audit:prod
 pnpm release:pack

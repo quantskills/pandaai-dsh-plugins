@@ -6,7 +6,7 @@ import type { ToolCallBlock } from '@deepseek-ai/dsh-client-runtime/client'
 import { DataViewSettings } from '../src/client/DataViewSettings.js'
 import { PandaDataToolView } from '../src/client/PandaDataToolView.js'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 function block(): ToolCallBlock {
   const rows = Array.from({ length: 60 }, (_, index) => ({ date: `202501${String(index + 1).padStart(2, '0')}`, close: 60 - index, symbol: `000${index}.SZ` }))
@@ -57,5 +57,30 @@ describe('PandaAI Data View client', () => {
     const save = rpc.call.mock.calls.find(call => call[1] === 'save-dataset')
     expect(save?.[2]).toMatchObject({ id: 'n1', provider: 'PandaData', method: 'get_stock_daily', kind: 'source' })
     expect((save?.[2] as { warnings: string[] }).warnings[0]).toMatch(/前 60 行/u)
+  })
+
+  it('confirms browser copy/download actions and keeps downloads attached long enough to start', async () => {
+    const writeText = vi.fn(async (_text: string) => {})
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const createObjectURL = vi.fn(() => 'blob:pandaai')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+    let wasAttachedDuringClick = false
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      wasAttachedDuringClick = document.body.contains(this)
+    })
+    render(<PandaDataToolView toolName="mcp__pandadata__call_pandadata" block={block()} />)
+    fireEvent.click(screen.getByRole('button', { name: '复制' }))
+    await screen.findByText('已复制到剪贴板。')
+    expect(writeText).toHaveBeenCalled()
+
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'CSV' }))
+    expect(screen.getByText('CSV 已开始下载。')).toBeTruthy()
+    expect(createObjectURL).toHaveBeenCalled()
+    expect(wasAttachedDuringClick).toBe(true)
+    vi.runAllTimers()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:pandaai')
+    vi.useRealTimers()
   })
 })

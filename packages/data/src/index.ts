@@ -97,6 +97,96 @@ function structuredRows(value: JsonValue | undefined): JsonValue[] | undefined {
   return undefined
 }
 
+function objectRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function parseJsonText(text: string): JsonValue | undefined {
+  const stripped = text
+    .replace(/^```(?:json)?\s*/iu, '')
+    .replace(/\s*```$/u, '')
+    .replace(/\n\n\[PandaData[^\]]*\]\s*$/u, '')
+    .trim()
+  const candidates = [stripped]
+  const firstJson = stripped.search(/[\[{]/u)
+  if (firstJson > 0) candidates.push(stripped.slice(firstJson))
+  for (const candidate of candidates) {
+    if (candidate === '') continue
+    try { return JSON.parse(candidate) as JsonValue } catch {}
+  }
+  return undefined
+}
+
+function structuredContentFromContent(content: JsonValue[]): JsonValue | undefined {
+  for (const block of content) {
+    if (typeof block !== 'object' || block === null || Array.isArray(block)) continue
+    if (block.type !== 'text' || typeof block.text !== 'string') continue
+    const parsed = parseJsonText(block.text)
+    if (typeof parsed === 'object' && parsed !== null) return parsed
+  }
+  return undefined
+}
+
+interface CallPandadataContract {
+  nestedParametersKey?: string
+  outerKeys: Set<string>
+}
+
+function callPandadataContract(inputSchema: unknown): CallPandadataContract {
+  const schema = objectRecord(inputSchema)
+  const properties = objectRecord(schema?.properties) ?? {}
+  const required = new Set(Array.isArray(schema?.required)
+    ? schema.required.filter((value): value is string => typeof value === 'string')
+    : [])
+  const nestedParametersKey = ['parameters', 'params', 'kwargs', 'arguments'].find(key => {
+    const property = objectRecord(properties[key])
+    return property?.type === 'object' || objectRecord(property?.properties) !== undefined
+  })
+  const selected = nestedParametersKey === undefined || required.has(nestedParametersKey)
+    ? nestedParametersKey
+    : undefined
+  return {
+    ...(selected === undefined ? {} : { nestedParametersKey: selected }),
+    outerKeys: new Set(Object.keys(properties)),
+  }
+}
+
+function callPandadataContractHint(inputSchema: unknown): string {
+  const contract = callPandadataContract(inputSchema)
+  if (contract.nestedParametersKey === undefined) {
+    return '方法名和方法参数必须严格按照服务端 schema 传递；不要猜测字段名。'
+  }
+  return `服务端要求将方法参数放在 ${contract.nestedParametersKey} 对象中；方法名保留在 schema 声明的外层字段，直接写在外层的未知方法参数会自动归入该对象。`
+}
+
+function adaptCallPandadataArguments(inputSchema: unknown, args: Record<string, unknown>): Record<string, unknown> {
+  const contract = callPandadataContract(inputSchema)
+  const nestedKey = contract.nestedParametersKey
+  if (nestedKey === undefined || args[nestedKey] !== undefined) return args
+  const nested = Object.fromEntries(Object.entries(args).filter(([key]) => !contract.outerKeys.has(key)))
+  if (Object.keys(nested).length === 0) return args
+  const outer = Object.fromEntries(Object.entries(args).filter(([key]) => contract.outerKeys.has(key)))
+  return { ...outer, [nestedKey]: nested }
+}
+
+function methodFromCallParameters(parameters: Record<string, unknown>, fallback: string): string {
+  const visit = (value: unknown): string | undefined => {
+    const record = objectRecord(value)
+    if (record === undefined) return undefined
+    for (const key of ['method', 'api_name', 'method_name']) {
+      if (typeof record[key] === 'string' && record[key] !== '') return record[key]
+    }
+    for (const key of ['parameters', 'params', 'kwargs', 'arguments']) {
+      const nested = visit(record[key])
+      if (nested !== undefined) return nested
+    }
+    return undefined
+  }
+  return visit(parameters) ?? fallback
+}
+
 function dataCutoff(rows: JsonValue[] | undefined): string | undefined {
   if (rows === undefined) return undefined
   const values: string[] = []
@@ -141,8 +231,55 @@ function actionableError(message: string): Error {
   return new Error(`${message.slice(0, 480)}${hint}`)
 }
 
+function retryableMcpError(error: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) return false
+  if (error instanceof Error && error.name === 'AbortError') return false
+  const message = error instanceof Error ? error.message : String(error)
+  return /fetch failed|network|timeout|timed out|econnreset|econnrefused|eai_again|bad gateway|service unavailable|gateway timeout|连接失败|网络|超时/iu.test(message)
+}
+
+async function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) throw new Error('PandaData MCP request cancelled')
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = (): void => { signal.removeEventListener('abort', abort) }
+    const timer = setTimeout(() => { cleanup(); resolve() }, delayMs)
+    const abort = (): void => {
+      clearTimeout(timer)
+      cleanup()
+      reject(new Error('PandaData MCP request cancelled'))
+    }
+    signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
+async function callToolWithRetry(
+  client: Client,
+  rawName: string,
+  parameters: Record<string, unknown>,
+  signal: AbortSignal,
+) {
+  let attempt = 0
+  while (true) {
+    try {
+      const result = await client.callTool({ name: rawName, arguments: parameters }, undefined, {
+        signal, timeout: 60_000,
+      })
+      if (result.isError === true && rawName === 'search_methods' && retryableMcpError(JSON.stringify(result), signal) && attempt < 2) {
+        await waitForRetry(150 * 2 ** attempt, signal)
+        attempt += 1
+        continue
+      }
+      return result
+    } catch (error) {
+      if (attempt >= 2 || !retryableMcpError(error, signal)) throw error
+      await waitForRetry(150 * 2 ** attempt, signal)
+      attempt += 1
+    }
+  }
+}
+
 function presentationPreview(value: DataValue): JsonValue {
-  const structured = value.structuredContent
+  const structured = value.structuredContent ?? structuredContentFromContent(value.content)
   const rows = structuredRows(structured)
   let preview: JsonValue | undefined
   if (Array.isArray(structured)) preview = structured.slice(0, 200) as JsonValue
@@ -268,9 +405,10 @@ export class PandaAIDataService extends Service {
     const workflow = rawName === 'call_pandadata'
       ? '先用 search_methods 查找方法，再用 get_method_doc 确认参数，最后调用本工具。'
       : rawName === 'search_methods' ? '按业务语义搜索 PandaData 方法；下一步应读取方法文档。' : ''
+    const contractHint = rawName === 'call_pandadata' ? ` ${callPandadataContractHint(inputSchema)}` : ''
     return {
       name: publicName,
-      description: `[PandaAI Data / PandaData] ${description}${workflow === '' ? '' : ` ${workflow}`}`,
+      description: `[PandaAI Data / PandaData] ${description}${workflow === '' ? '' : ` ${workflow}`}${contractHint}`,
       parameters: supportedSchema(inputSchema) as unknown as Record<string, unknown>,
       timeoutMs: 60_000,
       isConcurrencySafe: () => true,
@@ -310,21 +448,21 @@ export class PandaAIDataService extends Service {
       },
       execute: async (args, exec) => {
         if (this.client !== client || this.state !== 'ready') throw new Error('PandaData MCP is not connected')
-        const parameters = typeof args === 'object' && args !== null ? args as Record<string, unknown> : {}
-        const result = await client.callTool({ name: rawName, arguments: parameters }, undefined, {
-          signal: exec.signal, timeout: 60_000,
-        })
+        const suppliedParameters = typeof args === 'object' && args !== null ? args as Record<string, unknown> : {}
+        const parameters = rawName === 'call_pandadata'
+          ? adaptCallPandadataArguments(inputSchema, suppliedParameters)
+          : suppliedParameters
+        const result = await callToolWithRetry(client, rawName, parameters, exec.signal)
         const safe = jsonValue(result)
         const content = Array.isArray(safe.content) ? safe.content as JsonValue[] : [{ type: 'text', text: '(no output)' }]
         if (safe.isError === true) throw actionableError(textFromContent(content))
         const structuredContent = safe.structuredContent as JsonValue | undefined
+          ?? structuredContentFromContent(content)
         const rows = structuredRows(structuredContent)
         const retrievedAt = new Date().toISOString()
         const serialized = JSON.stringify(structuredContent ?? content)
         const asOf = dataCutoff(rows)
-        const method = typeof parameters.method === 'string'
-          ? parameters.method
-          : typeof parameters.api_name === 'string' ? parameters.api_name : rawName
+        const method = methodFromCallParameters(parameters, rawName)
         return {
           content,
           ...(structuredContent === undefined ? {} : { structuredContent }),

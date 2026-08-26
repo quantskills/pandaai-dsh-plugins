@@ -16,6 +16,10 @@ afterEach(async () => {
 interface MockOptions {
   duplicate?: boolean
   delayed?: boolean
+  nestedCall?: boolean
+  transientSearch?: boolean
+  transientSearchResult?: boolean
+  contentOnly?: boolean
 }
 
 async function harness(options: MockOptions = {}) {
@@ -37,6 +41,8 @@ async function harness(options: MockOptions = {}) {
   const server = new Server({ name: 'mock-pandadata', version: '1.0.0' }, { capabilities: { tools: { listChanged: true } } })
   openServers.push(server)
   let generation = 1
+  let searchFailures = 0
+  const calls: Array<{ name: string; arguments: unknown }> = []
   const first = ['auth_status', 'sdk_status', 'list_methods']
   const second = options.duplicate
     ? ['auth_status', 'search_methods', 'get_method_doc', 'call_pandadata']
@@ -48,13 +54,24 @@ async function harness(options: MockOptions = {}) {
         name: generation === 1 ? name : `${name}_v2`,
         description: `${name} mock`,
         inputSchema: name === 'call_pandadata'
-          ? { type: 'object', properties: { method: { type: 'string' } }, required: ['method'], additionalProperties: false }
+          ? options.nestedCall
+            ? { type: 'object', properties: { method: { type: 'string' }, parameters: { type: 'object', additionalProperties: true } }, required: ['method', 'parameters'], additionalProperties: false }
+            : { type: 'object', properties: { method: { type: 'string' } }, required: ['method'], additionalProperties: false }
           : { type: 'object', additionalProperties: true },
       })),
       ...(request.params?.cursor === 'second' ? {} : { nextCursor: 'second' }),
     }
   })
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    calls.push({ name: request.params.name, arguments: request.params.arguments })
+    if (options.transientSearch && request.params.name === 'search_methods' && searchFailures === 0) {
+      searchFailures += 1
+      throw new Error('fetch failed')
+    }
+    if (options.transientSearchResult && request.params.name === 'search_methods' && searchFailures === 0) {
+      searchFailures += 1
+      return { isError: true, content: [{ type: 'text', text: 'fetch failed' }] }
+    }
     if (options.delayed) {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(resolve, 10_000)
@@ -65,10 +82,12 @@ async function harness(options: MockOptions = {}) {
       return { isError: true, content: [{ type: 'text', text: 'permission denied for mock plan' }] }
     }
     const rows = Array.from({ length: 205 }, (_, index) => ({ date: `202501${String(index + 1).padStart(2, '0')}`, close: index + 10 }))
-    return {
-      content: [{ type: 'text', text: JSON.stringify(rows) }],
-      structuredContent: { data: rows },
-    }
+    return options.contentOnly
+      ? { content: [{ type: 'text', text: JSON.stringify(rows) }] }
+      : {
+          content: [{ type: 'text', text: JSON.stringify(rows) }],
+          structuredContent: { data: rows },
+        }
   })
   await server.connect(serverTransport)
   const service = new PandaAIDataService(ctx, () => clientTransport)
@@ -77,6 +96,7 @@ async function harness(options: MockOptions = {}) {
     definitions,
     server,
     service,
+    calls,
     advanceSchema: async () => { generation += 1; await server.sendToolListChanged() },
   }
 }
@@ -102,6 +122,46 @@ describe('PandaAI Data mock MCP integration', () => {
     expect(JSON.stringify(value)).toContain('202501205')
     await h.service.dispose()
     expect(h.definitions.size).toBe(0)
+  })
+
+  it('retries transient search failures and adapts direct method arguments to the server contract', async () => {
+    const retry = await harness({ transientSearch: true })
+    await retry.service.refresh()
+    const search = retry.definitions.get('mcp__pandadata__search_methods')!
+    await search.execute({ query: '中文行情' }, { signal: new AbortController().signal } as never)
+    expect(retry.calls.filter(call => call.name === 'search_methods')).toHaveLength(2)
+    await retry.service.dispose()
+
+    const resultRetry = await harness({ transientSearchResult: true })
+    await resultRetry.service.refresh()
+    await expect(resultRetry.definitions.get('mcp__pandadata__search_methods')!.execute(
+      { query: '中文行情' }, { signal: new AbortController().signal } as never,
+    )).resolves.toBeDefined()
+    expect(resultRetry.calls.filter(call => call.name === 'search_methods')).toHaveLength(2)
+    await resultRetry.service.dispose()
+
+    const nested = await harness({ nestedCall: true })
+    await nested.service.refresh()
+    const call = nested.definitions.get('mcp__pandadata__call_pandadata')!
+    expect(call.description).toContain('parameters 对象')
+    await call.execute({ method: 'get_stock_daily', symbol: '600519.SH', start_date: '20260820' }, { signal: new AbortController().signal } as never)
+    expect(nested.calls.at(-1)?.arguments).toEqual({
+      method: 'get_stock_daily',
+      parameters: { symbol: '600519.SH', start_date: '20260820' },
+    })
+    await nested.service.dispose()
+  })
+
+  it('projects JSON-only MCP text into a bounded Data View preview', async () => {
+    const h = await harness({ contentOnly: true })
+    await h.service.refresh()
+    const call = h.definitions.get('mcp__pandadata__call_pandadata')!
+    const value = await call.execute({ method: 'get_stock_daily' }, { signal: new AbortController().signal } as never) as Record<string, unknown>
+    expect(value).toHaveProperty('structuredContent')
+    const meta = call.output.presentationMeta?.({}, value as never) as { preview: unknown[]; rowCount: number }
+    expect(meta.rowCount).toBe(205)
+    expect(meta.preview).toHaveLength(200)
+    await h.service.dispose()
   })
 
   it('maps server errors, refreshes a changed tool list, and reports disconnects', async () => {

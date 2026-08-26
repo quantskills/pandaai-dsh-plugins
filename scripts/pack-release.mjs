@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const destination = join(root, 'dist', 'packs')
 const packages = ['connect', 'data', 'data-view', 'experience', 'research', 'suite']
-const pnpm = process.env.PNPM_BIN || 'pnpm'
+const pnpm = process.env.PNPM_BIN || (process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm')
 
 rmSync(destination, { recursive: true, force: true })
 mkdirSync(destination, { recursive: true })
