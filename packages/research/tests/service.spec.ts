@@ -35,9 +35,10 @@ describe('PandaAI Research service', () => {
     const withData = await service.addDataset(notebook.id, '日线', [
       { date: '20250102', open: 10, high: 11, low: 9, close: 10.5 },
       { date: '20250103', open: 10.5, high: 12, low: 10, close: 11.8, extra: 'schema changed' },
-    ], { provider: 'PandaData', method: 'get_stock_daily', retrievedAt: '2025-01-03T08:00:00+08:00', asOf: '20250103', parameters: { symbol: '000001.SZ' }, resultRef: 'sha256:test' })
+    ], { provider: 'PandaData', method: 'get_stock_daily', retrievedAt: '2025-01-03T08:00:00+08:00', asOf: '20250103', parameters: { symbol: '000001.SZ', access_token: 'do-not-store' }, resultRef: 'sha256:test' })
     expect(withData.datasets[0]).toMatchObject({ kind: 'source', columns: ['date', 'open', 'high', 'low', 'close', 'extra'] })
     expect(withData.datasets[0]?.provenance.retrievedAt).toBe('2025-01-03T00:00:00.000Z')
+    expect(withData.datasets[0]?.provenance.parameters).toMatchObject({ symbol: '000001.SZ', access_token: '[redacted]' })
     const withChart = await service.addChart(notebook.id, { title: '收盘价', type: 'line', datasetId: withData.datasets[0]!.id, xColumn: 'date', yColumns: ['close'] })
     expect(withChart.charts).toHaveLength(1)
     expect(service.list()[0]).toMatchObject({ datasetCount: 1, chartCount: 1, rowCount: 2 })
@@ -56,6 +57,7 @@ describe('PandaAI Research service', () => {
     const empty = await service.addDataset(notebook.id, '空数据', [], { provider: 'PandaData', retrievedAt: new Date(0).toISOString(), warnings: ['no rows'] })
     expect(empty.datasets[0]?.columns).toEqual([])
     await expect(service.addDataset(notebook.id, '太大', Array.from({ length: 10_001 }, () => ({ value: 1 })), { provider: 'PandaData', retrievedAt: new Date().toISOString() })).rejects.toThrow(/10,000/u)
+    await expect(service.addDataset(notebook.id, '超大字段', [{ value: 'x'.repeat(512 * 1024) }], { provider: 'PandaData', retrievedAt: new Date().toISOString() })).rejects.toThrow(/bytes/u)
     await expect(service.addChart(notebook.id, { title: 'bad', type: 'line', datasetId: 'missing', xColumn: 'x', yColumns: ['y'] })).rejects.toThrow(/not found/u)
     await expect(service.removeDataset(notebook.id, 'missing')).rejects.toThrow(/not found/u)
     await expect(service.notes(notebook.id, 'x'.repeat(100_001))).rejects.toThrow(/100,000/u)

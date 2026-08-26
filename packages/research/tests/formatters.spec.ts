@@ -15,12 +15,26 @@ const notebook: ResearchNotebook = {
 
 describe('PandaAI Research exports', () => {
   it('renders traceable markdown and quoted CSV', () => {
-    expect(markdown(notebook)).toContain('PandaData / get_stock_daily')
+    expect(markdown(notebook)).toContain('PandaData / get\\_stock\\_daily')
     expect(markdown(notebook)).toContain('| date | close | note |')
     expect(markdown(notebook)).toContain('PandaData 原始事实')
     expect(markdown(notebook)).toContain('模型推断/人工判断')
     expect(markdown(notebook)).toContain('sha256:abc')
     expect(csv(notebook.datasets[0]!)).toContain('"a,b"')
+  })
+
+  it('escapes Markdown control syntax in untrusted report fields', () => {
+    const dangerous = {
+      ...notebook,
+      title: '# [fake report]',
+      notes: '<img src=x onerror=alert(1)>',
+      datasets: [{ ...notebook.datasets[0]!, name: '[source]', columns: ['column'], rows: [{ column: '[link](javascript:alert(1))' }] }],
+    }
+    const output = markdown(dangerous)
+    expect(output).toContain('\\# \\[fake report\\]')
+    expect(output).toContain('\\<img')
+    expect(output).not.toContain('\n<img')
+    expect(output).toContain('\\[link\\]\\(javascript:alert')
   })
 
   it('escapes untrusted HTML values', () => {

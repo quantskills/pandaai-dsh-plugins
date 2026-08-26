@@ -20,6 +20,16 @@ export const name = 'pandaai-research'
 export const inject = ['connection', 'storageDomain', 'tools']
 export const PANDAAI_RESEARCH_CHANNEL = '/pandaai-research'
 
+const MAX_NOTEBOOKS = 500
+const MAX_DATASET_ROWS = 10_000
+const MAX_DATASET_COLUMNS = 100
+const MAX_ROW_BYTES = 512 * 1024
+const MAX_DATASET_BYTES = 16 * 1024 * 1024
+const MAX_NOTEBOOK_BYTES = 64 * 1024 * 1024
+const MAX_PARAMETER_BYTES = 512 * 1024
+const MAX_EXPORT_BYTES = 32 * 1024 * 1024
+const SENSITIVE_KEY = /token|password|secret|cookie|authorization|api[_-]?key/iu
+
 const jsonRecord = z.record(z.string(), z.unknown())
 const provenanceSchema = z.object({
   provider: z.string(), method: z.string().optional(), retrievedAt: z.string(), asOf: z.string().optional(),
@@ -55,7 +65,7 @@ function string(value: unknown, label: string, optional = false): string {
 }
 
 function stringArray(value: unknown, label: string): string[] {
-  if (!Array.isArray(value) || value.some(item => typeof item !== 'string' || item.trim() === '')) throw new Error(`${label} must be an array of non-empty strings`)
+  if (!Array.isArray(value) || value.length > 200 || value.some(item => typeof item !== 'string' || item.trim() === '')) throw new Error(`${label} must be an array of non-empty strings`)
   return value.map(item => (item as string).trim())
 }
 
@@ -72,18 +82,40 @@ function chartType(value: unknown): ResearchChartType {
 
 function rows(value: unknown): Array<Record<string, unknown>> {
   if (!Array.isArray(value)) throw new Error('rows must be an array')
-  if (value.length > 10_000) throw new Error('a research dataset is limited to 10,000 rows')
+  if (value.length > MAX_DATASET_ROWS) throw new Error('a research dataset is limited to 10,000 rows')
   const result = value.map((row, index) => {
     if (!object(row)) throw new Error(`row ${index + 1} must be an object`)
-    return JSON.parse(JSON.stringify(row)) as Record<string, unknown>
+    const cloned = JSON.parse(JSON.stringify(row)) as Record<string, unknown>
+    if (Buffer.byteLength(JSON.stringify(cloned), 'utf8') > MAX_ROW_BYTES) throw new Error(`row ${index + 1} is limited to ${MAX_ROW_BYTES} bytes`)
+    return cloned
   })
   const columns = new Set(result.flatMap(row => Object.keys(row)))
-  if (columns.size > 100) throw new Error('a research dataset is limited to 100 columns')
+  if (columns.size > MAX_DATASET_COLUMNS) throw new Error('a research dataset is limited to 100 columns')
+  if (Buffer.byteLength(JSON.stringify(result), 'utf8') > MAX_DATASET_BYTES) throw new Error(`a research dataset is limited to ${MAX_DATASET_BYTES} bytes`)
   return result
 }
 
-function jsonClone(value: unknown): unknown {
-  return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+function jsonClone(value: unknown, maxBytes = MAX_PARAMETER_BYTES): unknown {
+  if (value === undefined) return undefined
+  const serialized = JSON.stringify(value)
+  if (serialized === undefined) throw new Error('JSON value must be serializable')
+  if (Buffer.byteLength(serialized, 'utf8') > maxBytes) throw new Error(`JSON value is limited to ${maxBytes} bytes`)
+  return JSON.parse(serialized)
+}
+
+function safeParameters(value: unknown): unknown {
+  const cloned = jsonClone(value)
+  const visit = (input: unknown, key = ''): unknown => {
+    if (SENSITIVE_KEY.test(key)) return '[redacted]'
+    if (Array.isArray(input)) return input.map(item => visit(item))
+    if (object(input)) return Object.fromEntries(Object.entries(input).map(([name, item]) => [name, visit(item, name)]))
+    return input
+  }
+  return visit(cloned)
+}
+
+function assertNotebookSize(notebook: ResearchNotebook): void {
+  if (Buffer.byteLength(JSON.stringify(notebook), 'utf8') > MAX_NOTEBOOK_BYTES) throw new Error(`a research notebook is limited to ${MAX_NOTEBOOK_BYTES} bytes`)
 }
 
 function provenance(value: ResearchProvenance): ResearchProvenance {
@@ -94,24 +126,35 @@ function provenance(value: ResearchProvenance): ResearchProvenance {
     ...(value.method === undefined ? {} : { method: value.method.trim().slice(0, 160) }),
     retrievedAt: new Date(value.retrievedAt).toISOString(),
     ...(value.asOf === undefined ? {} : { asOf: value.asOf.slice(0, 80) }),
-    ...(value.parameters === undefined ? {} : { parameters: jsonClone(value.parameters) }),
+    ...(value.parameters === undefined ? {} : { parameters: safeParameters(value.parameters) }),
     ...(value.resultRef === undefined ? {} : { resultRef: value.resultRef.slice(0, 200) }),
-    ...(value.warnings === undefined ? {} : { warnings: value.warnings.map(warning => warning.slice(0, 500)).slice(0, 20) }),
+    ...(value.warnings === undefined ? {} : { warnings: value.warnings.slice(0, 20).map(warning => warning.slice(0, 500)) }),
   }
 }
 
 function safeMessage(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 240)
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/([?&](?:code|token|state|refresh_token|access_token|client_secret|api[_-]?key)=)[^&\s]+/giu, '$1[redacted]')
+    .replace(/(["']?(?:access_token|refresh_token|client_secret|api[_-]?key|password|secret|cookie|authorization)["']?\s*[:=]\s*["']?)[^"',\s}&]+/giu, '$1[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}={0,2}\b/giu, 'Bearer [redacted]')
+    .slice(0, 240)
 }
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/gu, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] ?? char))
 }
 
+function markdownText(value: unknown): string {
+  return String(value ?? '')
+    .replaceAll('\\', '\\\\')
+    .replace(/[\r\n]+/gu, ' ')
+    .replace(/([`*_{}\[\]()#+.!<>|])/gu, '\\$1')
+}
+
 export function csv(dataset: ResearchDataset): string {
   const quote = (value: unknown): string => {
     let text = value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
-    if (/^[=+@]/u.test(text)) text = `'${text}`
+    if (/^[=+\-@]/u.test(text)) text = `'${text}`
     return /[",\r\n]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text
   }
   return [dataset.columns.map(quote).join(','), ...dataset.rows.map(row => dataset.columns.map(column => quote(row[column])).join(','))].join('\r\n')
@@ -122,21 +165,21 @@ export function markdown(notebook: ResearchNotebook): string {
     const label = dataset.kind === 'source' ? 'PandaData 原始事实' : dataset.kind === 'calculation' ? '程序计算值' : '模型推断'
     const provenanceLines = [
       `类型：${label}`,
-      `来源：${dataset.provenance.provider}${dataset.provenance.method === undefined ? '' : ` / ${dataset.provenance.method}`}`,
-      `查询时间（UTC）：${dataset.provenance.retrievedAt}`,
-      ...(dataset.provenance.asOf === undefined ? [] : [`数据截止：${dataset.provenance.asOf}`]),
-      ...(dataset.provenance.resultRef === undefined ? [] : [`结果引用：${dataset.provenance.resultRef}`]),
-      ...(dataset.provenance.parameters === undefined ? [] : [`参数：\`${JSON.stringify(dataset.provenance.parameters)}\``]),
-      ...((dataset.provenance.warnings ?? []).map(warning => `警告：${warning}`)),
+      `来源：${markdownText(dataset.provenance.provider)}${dataset.provenance.method === undefined ? '' : ` / ${markdownText(dataset.provenance.method)}`}`,
+      `查询时间（UTC）：${markdownText(dataset.provenance.retrievedAt)}`,
+      ...(dataset.provenance.asOf === undefined ? [] : [`数据截止：${markdownText(dataset.provenance.asOf)}`]),
+      ...(dataset.provenance.resultRef === undefined ? [] : [`结果引用：${markdownText(dataset.provenance.resultRef)}`]),
+      ...(dataset.provenance.parameters === undefined ? [] : [`参数：\`${markdownText(JSON.stringify(dataset.provenance.parameters))}\``]),
+      ...((dataset.provenance.warnings ?? []).map(warning => `警告：${markdownText(warning)}`)),
     ]
-    const head = `## ${dataset.name}\n\n${provenanceLines.join('  \n')}\n`
+    const head = `## ${markdownText(dataset.name)}\n\n${provenanceLines.join('  \n')}\n`
     if (dataset.rows.length === 0) return `${head}\n（无数据）`
-    const header = `| ${dataset.columns.join(' | ')} |\n| ${dataset.columns.map(() => '---').join(' | ')} |`
-    const body = dataset.rows.slice(0, 500).map(row => `| ${dataset.columns.map(column => String(row[column] ?? '').replaceAll('|', '\\|')).join(' | ')} |`).join('\n')
+    const header = `| ${dataset.columns.map(markdownText).join(' | ')} |\n| ${dataset.columns.map(() => '---').join(' | ')} |`
+    const body = dataset.rows.slice(0, 500).map(row => `| ${dataset.columns.map(column => markdownText(row[column])).join(' | ')} |`).join('\n')
     return `${head}\n${header}\n${body}${dataset.rows.length > 500 ? '\n\n> 表格仅展示前 500 行；完整数据请使用 CSV 或 XLSX。' : ''}`
   })
-  const charts = notebook.charts.map(chart => `- ${chart.title}（${chart.type}）：${chart.datasetId} / ${chart.xColumn} → ${chart.yColumns.join(', ')}`).join('\n')
-  return `# ${notebook.title}\n\n> PandaAI Research 报告。原始事实、程序计算和模型推断在下文分别标记；内容不构成投资建议。\n\n## 研究备注（模型推断/人工判断，非 PandaData 原始事实）\n\n${notebook.notes || '（无）'}\n\n${sections.join('\n\n')}${charts === '' ? '' : `\n\n## 图表配置\n\n${charts}`}`
+  const charts = notebook.charts.map(chart => `- ${markdownText(chart.title)}（${markdownText(chart.type)}）：${markdownText(chart.datasetId)} / ${markdownText(chart.xColumn)} → ${chart.yColumns.map(markdownText).join(', ')}`).join('\n')
+  return `# ${markdownText(notebook.title)}\n\n> PandaAI Research 报告。原始事实、程序计算和模型推断在下文分别标记；内容不构成投资建议。\n\n## 研究备注（模型推断/人工判断，非 PandaData 原始事实）\n\n${markdownText(notebook.notes || '（无）')}\n\n${sections.join('\n\n')}${charts === '' ? '' : `\n\n## 图表配置\n\n${charts}`}`
 }
 
 export function html(notebook: ResearchNotebook): string {
@@ -191,16 +234,16 @@ export function xlsx(notebook: ResearchNotebook): Buffer {
   ])]
   sheets.push(xlsxSheet(sourceRows, 8))
 
-  const usedNames = new Set(sheetNames)
+  const usedNames = new Set(sheetNames.map(name => name.toLocaleLowerCase('en-US')))
   for (const [index, dataset] of notebook.datasets.entries()) {
     const baseName = dataset.name.replace(/[\\/*?:\[\]]/gu, '-').slice(0, 27) || `Dataset ${index + 1}`
     let sheetName = baseName
     let suffix = 1
-    while (usedNames.has(sheetName)) {
+    while (usedNames.has(sheetName.toLocaleLowerCase('en-US'))) {
       suffix += 1
       sheetName = `${baseName.slice(0, Math.max(1, 31 - String(suffix).length - 1))}-${suffix}`
     }
-    usedNames.add(sheetName)
+    usedNames.add(sheetName.toLocaleLowerCase('en-US'))
     sheetNames.push(sheetName)
     sheets.push(xlsxSheet([
       dataset.columns,
@@ -256,9 +299,13 @@ export class PandaAIResearchService extends Service {
   get(id: string): ResearchNotebook {
     const notebook = this.requireTable().get(id)
     if (notebook === undefined) throw new Error(`research notebook ${id} was not found`)
+    assertNotebookSize(notebook)
     return notebook
   }
   async create(title: string): Promise<ResearchNotebook> {
+    let notebookCount = 0
+    for (const _ of this.requireTable().entries()) notebookCount += 1
+    if (notebookCount >= MAX_NOTEBOOKS) throw new Error(`PandaAI Research is limited to ${MAX_NOTEBOOKS} notebooks`)
     const now = new Date().toISOString()
     const cleanTitle = string(title, 'title').slice(0, 120)
     const notebook: ResearchNotebook = { id: randomUUID(), title: cleanTitle, notes: '', notesKind: 'inference', datasets: [], charts: [], createdAt: now, updatedAt: now }
@@ -268,7 +315,11 @@ export class PandaAIResearchService extends Service {
   async delete(id: string): Promise<boolean> { return await this.requireTable().delete(id) }
   async notes(id: string, notes: string): Promise<ResearchNotebook> {
     if (notes.length > 100_000) throw new Error('notes are limited to 100,000 characters')
-    return await this.requireTable().update(id, notebook => ({ ...notebook, notes, updatedAt: new Date().toISOString() }))
+    return await this.requireTable().update(id, notebook => {
+      const next = { ...notebook, notes, updatedAt: new Date().toISOString() }
+      assertNotebookSize(next)
+      return next
+    })
   }
   async addDataset(id: string, name: string, inputRows: unknown, source: ResearchProvenance, kind: ResearchValueKind = 'source'): Promise<ResearchNotebook> {
     const safeRows = rows(inputRows)
@@ -276,7 +327,9 @@ export class PandaAIResearchService extends Service {
     const dataset: ResearchDataset = { id: randomUUID(), name: string(name, 'name').slice(0, 120), columns, rows: safeRows, kind, provenance: provenance(source), createdAt: new Date().toISOString() }
     return await this.requireTable().update(id, notebook => {
       if (notebook.datasets.length >= 50) throw new Error('a research notebook is limited to 50 datasets')
-      return { ...notebook, datasets: [...notebook.datasets, dataset], updatedAt: new Date().toISOString() }
+      const next = { ...notebook, datasets: [...notebook.datasets, dataset], updatedAt: new Date().toISOString() }
+      assertNotebookSize(next)
+      return next
     })
   }
   async removeDataset(id: string, datasetId: string): Promise<ResearchNotebook> {
@@ -293,7 +346,9 @@ export class PandaAIResearchService extends Service {
       if (input.yColumns.length === 0 || input.yColumns.some(column => !dataset.columns.includes(column))) throw new Error('chart y columns must exist in the dataset')
       if (notebook.charts.length >= 100) throw new Error('a research notebook is limited to 100 charts')
       const chart: ResearchChart = { id: randomUUID(), title: string(input.title, 'title').slice(0, 120), type: input.type, datasetId: input.datasetId, xColumn: input.xColumn, yColumns: [...new Set(input.yColumns)].slice(0, 8), createdAt: new Date().toISOString() }
-      return { ...notebook, charts: [...notebook.charts, chart], updatedAt: new Date().toISOString() }
+      const next = { ...notebook, charts: [...notebook.charts, chart], updatedAt: new Date().toISOString() }
+      assertNotebookSize(next)
+      return next
     })
   }
   async removeChart(id: string, chartId: string): Promise<ResearchNotebook> {
@@ -306,12 +361,16 @@ export class PandaAIResearchService extends Service {
     const notebook = this.get(id)
     const slug = notebook.title.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-|-$/gu, '').slice(0, 80) || 'pandaai-research'
     if (format === 'xlsx') {
-      return { filename: `${slug}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', base64: xlsx(notebook).toString('base64') }
+      const binary = xlsx(notebook)
+      if (binary.byteLength > MAX_EXPORT_BYTES) throw new Error(`research export is limited to ${MAX_EXPORT_BYTES} bytes`)
+      return { filename: `${slug}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', base64: binary.toString('base64') }
     }
     const text = format === 'csv' ? csv(notebook.datasets[0] ?? { id: '', name: '', columns: [], rows: [], kind: 'source', provenance: { provider: 'PandaData', retrievedAt: new Date(0).toISOString() }, createdAt: '' }) : format === 'markdown' ? markdown(notebook) : html(notebook)
     const extension = format === 'markdown' ? 'md' : format
     const mimeType = format === 'csv' ? 'text/csv;charset=utf-8' : format === 'markdown' ? 'text/markdown;charset=utf-8' : 'text/html;charset=utf-8'
-    return { filename: `${slug}.${extension}`, mimeType, base64: Buffer.from(`\uFEFF${text}`).toString('base64') }
+    const binary = Buffer.from(`\uFEFF${text}`)
+    if (binary.byteLength > MAX_EXPORT_BYTES) throw new Error(`research export is limited to ${MAX_EXPORT_BYTES} bytes`)
+    return { filename: `${slug}.${extension}`, mimeType, base64: binary.toString('base64') }
   }
   private requireTable(): KvTable<string, ResearchNotebook> { if (this.table === undefined) throw new Error('PandaAI Research storage is not ready'); return this.table }
 }

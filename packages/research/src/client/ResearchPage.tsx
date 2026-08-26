@@ -13,10 +13,22 @@ async function call<T>(rpc: ClientConnectionRpc, endpoint: string, payload: unkn
   return result.value as T
 }
 
-function download(file: ResearchExport): void {
+export function download(file: ResearchExport): void {
+  if (typeof URL.createObjectURL !== 'function') throw new Error('当前浏览器不支持文件下载。')
   const bytes = Uint8Array.from(atob(file.base64), char => char.charCodeAt(0))
   const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }))
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = file.filename; anchor.click(); URL.revokeObjectURL(url)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = file.filename
+  anchor.rel = 'noopener'
+  anchor.style.display = 'none'
+  document.body.append(anchor)
+  try {
+    anchor.click()
+  } finally {
+    anchor.remove()
+    window.setTimeout(() => { URL.revokeObjectURL(url) }, 1_000)
+  }
 }
 
 function ChartPreview({ dataset, type, xColumn, yColumn, title }: {
@@ -100,7 +112,7 @@ export function ResearchPage({ rpc }: { rpc: ClientConnectionRpc }) {
   const create = async (): Promise<void> => { if (title.trim() === '') return; const notebook = await call<ResearchNotebook>(rpc, 'create', { title }); setTitle(''); setActive(notebook); await refresh() }
   const removeNotebook = async (): Promise<void> => { if (active === undefined) return; await call(rpc, 'delete', { id: active.id }); setActive(undefined); await refresh() }
   const saveNotes = async (): Promise<void> => { if (active === undefined) return; await update(await call(rpc, 'notes', { id: active.id, notes: active.notes })) }
-  const exportFile = async (format: string): Promise<void> => { if (active === undefined) return; download(await call(rpc, 'export', { id: active.id, format })) }
+  const exportFile = async (format: string): Promise<void> => { if (active === undefined) return; download(await call(rpc, 'export', { id: active.id, format })); setMessage(`${format.toUpperCase()} 已开始下载。`) }
   const removeChart = async (chartId: string): Promise<void> => { if (active === undefined) return; await update(await call(rpc, 'remove-chart', { id: active.id, chartId })) }
   const guarded = (action: () => Promise<void>): void => { setMessage(''); void action().catch(error => { setMessage(error instanceof Error ? error.message : String(error)) }) }
   return <section className="pandaai-research-page">

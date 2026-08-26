@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ResearchNotebook } from '../src/types.js'
-import { ResearchPage } from '../src/client/ResearchPage.js'
+import { download, ResearchPage } from '../src/client/ResearchPage.js'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 const notebook: ResearchNotebook = {
   id: 'n1', title: '银行研究', notes: '', notesKind: 'inference', createdAt: '2025-01-01T00:00:00Z', updatedAt: '2025-01-02T00:00:00Z', charts: [],
@@ -20,6 +20,25 @@ const notebook: ResearchNotebook = {
 }
 
 describe('PandaAI Research client', () => {
+  it('keeps browser exports attached long enough to start downloading', () => {
+    vi.useFakeTimers()
+    const createObjectURL = vi.fn(() => 'blob:research')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+    let attachedDuringClick = false
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      attachedDuringClick = document.body.contains(this)
+    })
+
+    download({ filename: 'research.csv', mimeType: 'text/csv', base64: btoa('hello') })
+
+    expect(attachedDuringClick).toBe(true)
+    expect(createObjectURL).toHaveBeenCalled()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:research')
+  })
+
   it('opens a notebook, filters source rows, saves a chart, and labels inference', async () => {
     let current = structuredClone(notebook)
     const rpc = {

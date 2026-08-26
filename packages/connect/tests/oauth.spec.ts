@@ -63,9 +63,10 @@ describe('PandaData OAuth provider', () => {
   })
 
   it('redacts OAuth query secrets and bearer-shaped values from diagnostics', () => {
-    const output = safeMessage(new Error('failed?code=abc&token=secret Bearer eyJabcdefghijklmnop'))
+    const output = safeMessage(new Error('failed?code=abc&access_token=access-secret access_token="json-secret" Bearer eyJabcdefghijklmnop'))
     expect(output).not.toContain('abc')
-    expect(output).not.toContain('secret')
+    expect(output).not.toContain('access-secret')
+    expect(output).not.toContain('json-secret')
     expect(output).not.toContain('eyJabcdefghijklmnop')
     expect(output).toContain('[redacted]')
   })

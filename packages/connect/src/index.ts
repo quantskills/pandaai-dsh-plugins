@@ -73,8 +73,10 @@ function readGrant(record: CredentialRecord | undefined): PandaDataGrantPayload 
 export function safeMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
   return raw
-    .replace(/([?&](?:code|token|state|refresh_token|access_token)=)[^&\s]+/giu, '$1[redacted]')
-    .replace(/\b(?:Bearer\s+)?(?:sk|pk|eyJ)[A-Za-z0-9._~+/-]{12,}={0,2}\b/gu, '[redacted]')
+    .replace(/([?&](?:code|token|state|refresh_token|access_token|client_secret|api[_-]?key)=)[^&\s]+/giu, '$1[redacted]')
+    .replace(/(["']?(?:access_token|refresh_token|client_secret|api[_-]?key|password|secret|cookie|authorization)["']?\s*[:=]\s*["']?)[^"',\s}&]+/giu, '$1[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}={0,2}\b/giu, 'Bearer [redacted]')
+    .replace(/\b(?:sk|pk|eyJ)[A-Za-z0-9._~+/-]{12,}={0,2}\b/gu, '[redacted]')
     .slice(0, 240)
 }
 

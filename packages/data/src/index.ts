@@ -34,6 +34,16 @@ declare module '@deepseek-ai/cordis' {
 
 const MAX_NAME = 64
 const INVALID_NAME = /[^A-Za-z0-9_-]/gu
+const MAX_MCP_TOOLS = 64
+const MAX_MCP_TOOL_PAGES = 16
+const MAX_MCP_SCHEMA_CHARS = 64 * 1024
+const MAX_PREVIEW_CHARS = 256 * 1024
+const MAX_PREVIEW_DEPTH = 6
+const MAX_PREVIEW_KEYS = 64
+const MAX_PREVIEW_TEXT = 8 * 1024
+const MAX_PREVIEW_KEY = 256
+const MAX_RENDER_CHARS = 1_000_000
+const ROW_CONTAINER_KEYS = ['data', 'rows', 'items', 'result', 'records']
 
 /** Deterministic DSH name for one PandaData MCP tool. */
 export function publicToolName(rawName: string): string {
@@ -45,8 +55,13 @@ export function publicToolName(rawName: string): string {
 }
 
 function safeMessage(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error))
-    .replace(/([?&](?:code|token|state)=)[^&\s]+/giu, '$1[redacted]').slice(0, 240)
+  const raw = error instanceof Error ? error.message : String(error)
+  return raw
+    .replace(/([?&](?:code|token|state|refresh_token|access_token|client_secret|api[_-]?key)=)[^&\s]+/giu, '$1[redacted]')
+    .replace(/(["']?(?:access_token|refresh_token|client_secret|api[_-]?key|password|secret|cookie|authorization)["']?\s*[:=]\s*["']?)[^"',\s}&]+/giu, '$1[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}={0,2}\b/giu, 'Bearer [redacted]')
+    .replace(/\b(?:sk|pk|eyJ)[A-Za-z0-9._~+/-]{12,}={0,2}\b/gu, '[redacted]')
+    .slice(0, 240)
 }
 
 function jsonValue<T>(value: T): T {
@@ -59,7 +74,11 @@ function textFromContent(content: JsonValue[]): string {
     if (typeof block === 'object' && block !== null && !Array.isArray(block)
       && block.type === 'text' && typeof block.text === 'string') texts.push(block.text)
   }
-  return texts.length > 0 ? texts.join('\n') : JSON.stringify(content)
+  const text = texts.length > 0 ? texts.join('\n') : JSON.stringify(content)
+  if (text.length <= MAX_RENDER_CHARS) return text
+  const marker = '\n…[PandaData output truncated by host]…\n'
+  const half = Math.floor((MAX_RENDER_CHARS - marker.length) / 2)
+  return `${text.slice(0, half)}${marker}${text.slice(-half)}`
 }
 
 function supportedSchema(candidate: unknown): ObjectJsonSchema {
@@ -127,6 +146,43 @@ function structuredContentFromContent(content: JsonValue[]): JsonValue | undefin
     if (typeof parsed === 'object' && parsed !== null) return parsed
   }
   return undefined
+}
+
+interface PreviewBudget { remaining: number }
+
+function boundedKey(key: string, budget: PreviewBudget): string {
+  budget.remaining -= Math.min(key.length, MAX_PREVIEW_KEY)
+  return key.length > MAX_PREVIEW_KEY ? `${key.slice(0, MAX_PREVIEW_KEY)}…` : key
+}
+
+function boundedPreview(value: JsonValue, budget: PreviewBudget, depth = 0): JsonValue {
+  if (budget.remaining <= 0 || depth >= MAX_PREVIEW_DEPTH) return '[truncated]'
+  if (typeof value === 'string') {
+    const text = value.length > MAX_PREVIEW_TEXT ? `${value.slice(0, MAX_PREVIEW_TEXT)}…[truncated]` : value
+    budget.remaining -= Math.min(value.length, MAX_PREVIEW_TEXT)
+    return text
+  }
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+    budget.remaining -= 32
+    return value
+  }
+  if (Array.isArray(value)) {
+    const result: JsonValue[] = []
+    for (const item of value.slice(0, 200)) {
+      if (budget.remaining <= 0) break
+      result.push(boundedPreview(item, budget, depth + 1))
+    }
+    if (value.length > 200 || result.length < value.length) result.push('[truncated]')
+    return result
+  }
+  const result: Record<string, JsonValue> = {}
+  const entries = Object.entries(value)
+  for (const [key, item] of entries.slice(0, MAX_PREVIEW_KEYS)) {
+    if (budget.remaining <= 0) break
+    result[boundedKey(key, budget)] = boundedPreview(item, budget, depth + 1)
+  }
+  if (entries.length > MAX_PREVIEW_KEYS || Object.keys(result).length < entries.length) result.__truncated = true
+  return result
 }
 
 interface CallPandadataContract {
@@ -216,7 +272,8 @@ function safeParameters(value: Record<string, unknown>): JsonValue {
 }
 
 function actionableError(message: string): Error {
-  const normalized = message.toLowerCase()
+  const safe = safeMessage(new Error(message))
+  const normalized = safe.toLowerCase()
   const hint = /unauthor|login|token|认证|登录/u.test(normalized)
     ? ' 请在 PandaAI Connect 中重新授权。'
     : /permission|forbidden|权限|套餐/u.test(normalized)
@@ -228,7 +285,7 @@ function actionableError(message: string): Error {
           : /timeout|timed out|超时/u.test(normalized)
             ? ' PandaData 请求超时，可缩小日期范围后重试。'
             : ''
-  return new Error(`${message.slice(0, 480)}${hint}`)
+  return new Error(`${safe}${hint}`)
 }
 
 function retryableMcpError(error: unknown, signal: AbortSignal): boolean {
@@ -281,11 +338,20 @@ async function callToolWithRetry(
 function presentationPreview(value: DataValue): JsonValue {
   const structured = value.structuredContent ?? structuredContentFromContent(value.content)
   const rows = structuredRows(structured)
+  const budget: PreviewBudget = { remaining: MAX_PREVIEW_CHARS }
   let preview: JsonValue | undefined
-  if (Array.isArray(structured)) preview = structured.slice(0, 200) as JsonValue
+  if (Array.isArray(structured)) preview = boundedPreview(structured.slice(0, 200), budget)
   else if (typeof structured === 'object' && structured !== null) {
     const record = structured as Record<string, JsonValue>
-    preview = rows === undefined ? structured : { ...record, data: rows.slice(0, 200) }
+    if (rows === undefined) preview = boundedPreview(structured, budget)
+    else {
+      const bounded: Record<string, JsonValue> = { data: boundedPreview(rows.slice(0, 200), budget) }
+      for (const [key, item] of Object.entries(record)) {
+        if (ROW_CONTAINER_KEYS.includes(key) || Object.keys(bounded).length >= MAX_PREVIEW_KEYS) continue
+        bounded[boundedKey(key, budget)] = boundedPreview(item, budget)
+      }
+      preview = bounded
+    }
   }
   return {
     kind: 'pandaai-data',
@@ -303,6 +369,7 @@ export class PandaAIDataService extends Service {
   private state: PandaAIDataStatus['state'] = 'disconnected'
   private lastError: string | undefined
   private refreshChain: Promise<void> = Promise.resolve()
+  private syncChain: Promise<void> = Promise.resolve()
 
   constructor(ctx: Context, private readonly transportFactory?: () => Transport) { super(ctx, 'pandaaiData') }
 
@@ -352,7 +419,12 @@ export class PandaAIDataService extends Service {
       this.lastError = safeMessage(error)
     }
     client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
-      if (this.client === client) await this.syncTools(client)
+      if (this.client !== client) return
+      await this.syncTools(client).catch(error => {
+        if (this.client !== client) return
+        this.state = 'error'
+        this.lastError = safeMessage(error)
+      })
     })
     try {
       const transport = this.transportFactory?.()
@@ -370,12 +442,28 @@ export class PandaAIDataService extends Service {
     }
   }
 
-  private async syncTools(client: Client): Promise<void> {
+  private syncTools(client: Client): Promise<void> {
+    const next = this.syncChain.then(() => this.syncToolsNow(client))
+    this.syncChain = next.catch(() => {})
+    return next
+  }
+
+  private async syncToolsNow(client: Client): Promise<void> {
+    if (this.client !== client) return
     const definitions = new Map<string, ToolDefinition>()
     let cursor: string | undefined
+    let pageCount = 0
+    let toolCount = 0
     do {
+      pageCount += 1
+      if (pageCount > MAX_MCP_TOOL_PAGES) throw new Error(`PandaData tool discovery exceeded ${MAX_MCP_TOOL_PAGES} pages`)
       const page = await client.listTools(cursor === undefined ? undefined : { cursor })
       for (const tool of page.tools) {
+        toolCount += 1
+        if (toolCount > MAX_MCP_TOOLS) throw new Error(`PandaData exposed more than ${MAX_MCP_TOOLS} tools`)
+        const schemaChars = JSON.stringify(tool.inputSchema ?? null).length
+        if (schemaChars > MAX_MCP_SCHEMA_CHARS) throw new Error(`PandaData tool schema exceeded ${MAX_MCP_SCHEMA_CHARS} characters`)
+        if ((tool.description?.length ?? 0) > MAX_MCP_SCHEMA_CHARS) throw new Error(`PandaData tool description exceeded ${MAX_MCP_SCHEMA_CHARS} characters`)
         const publicName = publicToolName(tool.name)
         if (definitions.has(publicName)) throw new Error(`PandaData listed duplicate tool ${tool.name}`)
         definitions.set(publicName, this.definition(client, publicName, tool.name, tool.description ?? '', tool.inputSchema))
@@ -483,6 +571,7 @@ export class PandaAIDataService extends Service {
   }
 
   private async clearGeneration(): Promise<void> {
+    await this.syncChain.catch(() => {})
     for (const dispose of this.disposers.values()) dispose()
     this.disposers.clear()
     const client = this.client

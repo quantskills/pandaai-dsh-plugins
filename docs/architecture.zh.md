@@ -23,6 +23,7 @@ PandaAI Data
   MCP listTools / callTool
   → stable mcp__pandadata__* DSH tools
   → full content + provenance envelope
+  → bounded presentation metadata + 1 MB host render guard
   → DSH spill policy for oversized model-facing text
 
 PandaAI Data View
@@ -59,15 +60,15 @@ MCP 工具名会经过确定性规范化和 SHA-256 后缀，最大 64 字符。
 - `mcp__pandadata__get_method_doc`
 - `mcp__pandadata__call_pandadata`
 
-工具 schema 从服务端发现并保留；不支持的 schema 安全退化为开放对象。`call_pandadata` 的说明强制 Agent 先搜索、再读方法文档，避免猜测方法名和参数。
+工具 schema 从服务端发现并保留；不支持的 schema 安全退化为开放对象。发现阶段最多接受 64 个工具、16 页和每个 schema/description 64 KiB，避免异常服务端响应耗尽 Host。`call_pandadata` 的说明强制 Agent 先搜索、再读方法文档，避免猜测方法名和参数。
 
-结果信封包含 provider、service、MCP tool、PandaData method、脱敏参数、查询时间、数据截止时间、warnings 与 `sha256:` 内容引用。完整文本仍进入 DSH 工具管线，由 profile 的 Spill policy 控制模型上下文；Data View 元数据最多携带 200 行。
+结果信封包含 provider、service、MCP tool、PandaData method、脱敏参数、查询时间、数据截止时间、warnings 与 `sha256:` 内容引用。完整文本仍进入 DSH 工具管线，由 profile 的 Spill policy 控制模型上下文；Host 对最终渲染文本设置 1 MiB 保护，Data View 元数据最多携带 200 行且总大小约束为 256 KiB。
 
 ## 5. PandaAI Data View
 
 六个已知工具注册 keyed Tool View。未知或新增工具没有匹配 renderer 时自动回退到 DSH 通用卡片，不会阻断对话。
 
-表格最多展示 50 列和 200 行预览，浏览器内支持稳定排序、每页 50 行、列显隐、空值/日期/数值格式化、复制、CSV 和 JSON。原始值不被改写；格式化只影响显示。
+表格最多展示 50 列和 200 行预览，浏览器内支持稳定排序、每页 50 行、列显隐、空值/日期/数值格式化、复制、CSV 和 JSON。CSV 与复制内容会中和公式前缀，原始值不被改写；格式化只影响显示。
 
 保存到 Research 时传递来源信封。如果卡片已截断，会写入明确 warning，不把预览误称为完整数据。
 
@@ -81,7 +82,7 @@ Experience 使用低数值高优先级占用 DSH 的 sidebar mark/name 与 conve
 
 ## 7. PandaAI Research
 
-Research 使用 DSH `storage-domain` 的 `pandaai_research` KV domain。每个 notebook 拥有稳定 UUID、数据集、备注和图表配置；限制为每本 50 个数据集、每个数据集 10,000 行/100 列、100 个图表和 100,000 字备注。
+Research 使用 DSH `storage-domain` 的 `pandaai_research` KV domain。最多保存 500 个 notebook；每个 notebook 不超过 64 MiB、每本 50 个数据集、每个数据集 10,000 行/100 列/16 MiB、单行 512 KiB、100 个图表和 100,000 字备注；来源参数不超过 512 KiB，导出文件不超过 32 MiB。
 
 数据集的 `kind` 必须是：
 
@@ -89,7 +90,7 @@ Research 使用 DSH `storage-domain` 的 `pandaai_research` KV domain。每个 n
 - `calculation`：程序计算值。
 - `inference`：模型推断。
 
-研究备注固定标记为“模型推断/人工判断”。Markdown/HTML/XLSX 都保留来源，CSV 防止以 `= + @` 开头的单元格触发公式注入。图表配置引用稳定 dataset ID；删除数据集会同时删除其图表。
+研究备注固定标记为“模型推断/人工判断”。Markdown/HTML/XLSX 都保留来源，Markdown 会转义报告字段，CSV 防止以 `= + - @` 开头的单元格触发公式注入。图表配置引用稳定 dataset ID；删除数据集会同时删除其图表。
 
 ## 8. 生命周期
 

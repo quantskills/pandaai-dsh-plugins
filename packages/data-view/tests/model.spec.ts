@@ -31,6 +31,13 @@ describe('PandaAI Data View model', () => {
     expect(rowsToCsv(model.rows, model.columns)).toContain('"a\nb"')
   })
 
+  it('neutralizes spreadsheet formulas in headers and row cells', () => {
+    const output = rowsToCsv([{ note: '=HYPERLINK("bad")', command: '@cmd' }], ['=column', 'note', 'command'])
+    expect(output).toContain("'=column")
+    expect(output).toContain("'=HYPERLINK")
+    expect(output).toContain("'@cmd")
+  })
+
   it('classifies failures and empty results without throwing away raw diagnostics', () => {
     const denied = {
       kind: 'tool-result', callId: 'c3', seq: 3, time: 3, callTime: 1,

@@ -20,6 +20,7 @@ interface MockOptions {
   transientSearch?: boolean
   transientSearchResult?: boolean
   contentOnly?: boolean
+  unknownShape?: boolean
 }
 
 async function harness(options: MockOptions = {}) {
@@ -79,7 +80,10 @@ async function harness(options: MockOptions = {}) {
       })
     }
     if (request.params.name === 'auth_status') {
-      return { isError: true, content: [{ type: 'text', text: 'permission denied for mock plan' }] }
+      return { isError: true, content: [{ type: 'text', text: 'permission denied for mock plan access_token=access-secret Bearer eyJabcdefghijklmnop' }] }
+    }
+    if (options.unknownShape) {
+      return { content: [{ type: 'text', text: 'ok' }], structuredContent: { document: 'x'.repeat(400_000), metadata: { source: 'mock' } } }
     }
     const rows = Array.from({ length: 205 }, (_, index) => ({ date: `202501${String(index + 1).padStart(2, '0')}`, close: index + 10 }))
     return options.contentOnly
@@ -164,11 +168,23 @@ describe('PandaAI Data mock MCP integration', () => {
     await h.service.dispose()
   })
 
+  it('bounds unknown structured MCP shapes before persisting presentation metadata', async () => {
+    const h = await harness({ unknownShape: true })
+    await h.service.refresh()
+    const call = h.definitions.get('mcp__pandadata__call_pandadata')!
+    const value = await call.execute({ method: 'get_method_doc' }, { signal: new AbortController().signal } as never) as Record<string, unknown>
+    const meta = call.output.presentationMeta?.({}, value as never) as { preview: Record<string, unknown> }
+    expect(JSON.stringify(meta.preview).length).toBeLessThan(100_000)
+    expect(String(meta.preview.document)).toContain('[truncated]')
+    await h.service.dispose()
+  })
+
   it('maps server errors, refreshes a changed tool list, and reports disconnects', async () => {
     const h = await harness()
     await h.service.refresh()
     const auth = h.definitions.get('mcp__pandadata__auth_status')!
     await expect(auth.execute({}, { signal: new AbortController().signal } as never)).rejects.toThrow(/permission denied/u)
+    await expect(auth.execute({}, { signal: new AbortController().signal } as never)).rejects.not.toThrow(/access-secret|eyJabcdefghijklmnop/u)
 
     await h.advanceSchema()
     await vi.waitFor(() => { expect(h.service.status().tools).toContain('mcp__pandadata__call_pandadata_v2') })

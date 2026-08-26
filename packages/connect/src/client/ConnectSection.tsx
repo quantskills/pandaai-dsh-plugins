@@ -16,6 +16,13 @@ function displayError(error: unknown): string {
   return raw
 }
 
+function authorizationUrl(raw: string): string {
+  const url = new URL(raw)
+  const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1' || url.hostname === '[::1]'
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) throw new Error('PandaData 授权地址不是安全的 HTTPS 地址。')
+  return url.toString()
+}
+
 async function call<T>(rpc: ClientConnectionRpc, endpoint: string): Promise<T> {
   const result = await rpc.call(PANDAAI_CONNECT_CHANNEL, endpoint, {})
   if (!result.ok) throw new Error(result.error.message)
@@ -40,8 +47,9 @@ export function ConnectSection({ rpc }: Props) {
     setState(current => ({ ...current, loading: true, message: undefined }))
     try {
       const result = await call<{ status: 'connected' | 'waiting'; authorizationUrl?: string }>(rpc, 'begin')
-      if (result.authorizationUrl !== undefined) window.open(result.authorizationUrl, '_blank', 'noopener,noreferrer')
-      setState(current => ({ ...current, loading: false, state: result.status === 'waiting' ? 'authorizing' : 'connected', inFlight: result.status === 'waiting', authorizationUrl: result.authorizationUrl, message: result.status === 'waiting' ? '请在新页面完成 PandaData 授权，然后刷新状态。' : '连接成功。' }))
+      const safeUrl = result.authorizationUrl === undefined ? undefined : authorizationUrl(result.authorizationUrl)
+      if (safeUrl !== undefined) window.open(safeUrl, '_blank', 'noopener,noreferrer')
+      setState(current => ({ ...current, loading: false, state: result.status === 'waiting' ? 'authorizing' : 'connected', inFlight: result.status === 'waiting', authorizationUrl: safeUrl, message: result.status === 'waiting' ? '请在新页面完成 PandaData 授权，然后刷新状态。' : '连接成功。' }))
     } catch (error) {
       setState(current => ({ ...current, loading: false, message: displayError(error) }))
     }

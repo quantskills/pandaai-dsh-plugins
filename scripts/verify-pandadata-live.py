@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import stat
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,9 @@ CREDENTIALS_PATH = ROOT / "local" / "pandadata-credentials.local.json"
 
 
 def load_credentials() -> tuple[str, str]:
+    mode = stat.S_IMODE(CREDENTIALS_PATH.stat().st_mode)
+    if mode & 0o077:
+        raise PermissionError("credential file must be readable only by its owner")
     payload: Any = json.loads(CREDENTIALS_PATH.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise TypeError("credential file must contain a JSON object")

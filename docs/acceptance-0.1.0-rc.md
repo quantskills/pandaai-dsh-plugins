@@ -34,11 +34,11 @@ pnpm release:pack
 
 - OAuth client/discovery/token 保存、token invalidation、state 错误、拒绝、取消、过期、回放和并发替换。
 - MCP 分页工具发现、六工具注册、方法调用、服务错误、权限错误、取消、断线、重复工具和服务端 schema/list change。
-- Data View JSON/text 解析、200 行/50 列边界、CSV quoting、错误分类、稳定排序、日期/数值格式化。
-- Research 空数据、不一致字段、超大数据、失效数据集/图表引用、稳定过滤/排序、OHLC、CSV formula injection、HTML escaping、Markdown 来源与 XLSX 文件生成。
+- Data View JSON/text 解析、200 行/50 列边界、CSV quoting/formula injection、错误分类、稳定排序、日期/数值格式化。
+- Research 空数据、不一致字段、超大数据/字节边界、失效数据集/图表引用、稳定过滤/排序、OHLC、CSV formula injection、HTML/Markdown escaping、XLSX 文件生成与浏览器下载。
 - Suite 插件顺序、版本、品牌命名与凭据 ignore 规则。
 
-最终回归为 13 个测试文件、35 项测试全部通过。覆盖率为 Statements 64.65%、Branches 54.28%、Functions 60.99%、Lines 71.48%，超过仓库门槛。
+最终回归为 14 个测试文件、45 项测试全部通过。覆盖率为 Statements 68.41%、Branches 58.46%、Functions 64.23%、Lines 75.25%，超过仓库门槛。
 
 ## 3. Packed DSH 集成验收
 
@@ -79,7 +79,7 @@ pnpm release:pack
 
 - 本地凭据与 SDK 状态文件被 Git ignore；未进入包文件列表。
 - token 不跨 RPC；错误信息具有 OAuth 与 bearer 形状脱敏。
-- HTML/CSV/XLSX 导出注入防护有自动化测试；XLSX 只写入 inline string 或数值单元格，不生成公式。
+- HTML/Markdown/CSV/XLSX 导出注入防护、Data View CSV/复制公式防护和浏览器下载行为有自动化测试；XLSX 只写入 inline string 或数值单元格，不生成公式。
 - 根工作区与 Suite-only 消费者 profile 的生产依赖审计均为 `No known vulnerabilities found`。
 - 许可证清单与 322 组件 CycloneDX SBOM 已在最终回归生成。
 - 未进行 npm 发布、远程仓库创建、推送或外部部署。

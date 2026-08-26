@@ -22,8 +22,8 @@ PandaAI browser modules use DSH loopback-authority RPC. Data and Research conten
 
 - Results carry source, method, redacted parameters, query time, as-of date, warnings, and a SHA-256 content reference.
 - Browser previews are capped. Oversized model-facing text is left to the DSH Spill policy and its session-scoped private backend.
-- HTML reports escape all source values. CSV prepends a quote to formula-leading `=`, `+`, and `@` values. XLSX is generated as OOXML with only inline-string/number cells, never formula cells, and includes a separate provenance sheet.
-- Research limits rows, columns, datasets, charts, notes, and filenames to bound memory/storage use.
+- HTML reports escape all source values. Data View and Research CSV/clipboard output prepend a quote to formula-leading `=`, `+`, `-`, and `@` values. XLSX is generated as OOXML with only inline-string/number cells, never formula cells, and includes a separate provenance sheet.
+- Research limits notebook count, rows, columns, row/dataset/notebook bytes, parameters, exports, charts, notes, and filenames to bound memory/storage use.
 - No plugin performs trades or represents inference as PandaData fact.
 
 ## Dependency controls

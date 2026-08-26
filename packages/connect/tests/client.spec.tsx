@@ -39,6 +39,20 @@ describe('PandaAI Connect client', () => {
     expect(rpc.call).toHaveBeenCalledWith('/pandaai-connect', 'disconnect', {})
   })
 
+  it('rejects non-HTTPS authorization URLs before opening a browser window', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const rpc = {
+      call: vi.fn(async (_channel: string, endpoint: string) => endpoint === 'status'
+        ? { ok: true, value: { state: 'disconnected', connected: false, inFlight: false, writable: true, serverUrl: 'PandaData' } }
+        : { ok: true, value: { status: 'waiting', authorizationUrl: 'javascript:alert(1)' } }),
+    }
+    render(<ConnectSection rpc={rpc as never} />)
+    await screen.findByText('未连接')
+    fireEvent.click(screen.getByRole('button', { name: '连接 PandaData' }))
+    await screen.findByText(/安全的 HTTPS/u)
+    expect(open).not.toHaveBeenCalled()
+  })
+
   it('cancels an in-flight authorization so it can be retried', async () => {
     let inFlight = true
     const rpc = {

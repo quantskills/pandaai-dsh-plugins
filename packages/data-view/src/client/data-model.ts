@@ -87,7 +87,10 @@ export function modelFromBlock(block: ToolCallBlock): DataViewModel {
 
 export function rowsToCsv(rows: DataRow[], columns: string[]): string {
   const quote = (value: unknown): string => {
-    const text = value === null || value === undefined ? '' : object(value) || Array.isArray(value) ? JSON.stringify(value) : String(value)
+    let text = value === null || value === undefined ? '' : object(value) || Array.isArray(value) ? JSON.stringify(value) : String(value)
+    // Keep formula-looking values literal when a CSV is opened or pasted into
+    // a spreadsheet. This applies to headers as well as row cells.
+    if (/^[=+\-@]/u.test(text)) text = `'${text}`
     return /[",\r\n]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text
   }
   return [columns.map(quote).join(','), ...rows.map(row => columns.map(column => quote(row[column])).join(','))].join('\r\n')
