@@ -12,7 +12,7 @@
 | PandaAI Data View | 通过 | 结果模型/错误/排序/格式化测试与隔离 DSH Web 页面验证 |
 | PandaAI Experience | 通过 | 品牌/config 测试与隔离 DSH Web sidebar/hero/settings 验证 |
 | PandaAI Research | 通过 | 持久化 service、边界、图表 model、四类导出；XLSX 解包与公式注入测试 |
-| PandaAI Suite | 通过 | Bundle 顺序、Suite-only `--dump-config`、packed profile boot、卸载与重装 |
+| PandaAI Suite | 通过 | opt-in 入口、禁用态原生 Web、点击后五插件联动、packed profile boot、卸载与重装 |
 | 六个 tarball | 通过 | `dist/packs/*.tgz`，pack 后无 monorepo 路径依赖 |
 
 ## 2. 自动化验收
@@ -36,9 +36,9 @@ pnpm release:pack
 - MCP 分页工具发现、六工具注册、方法调用、服务错误、权限错误、取消、断线、重复工具和服务端 schema/list change。
 - Data View JSON/text 解析、200 行/50 列边界、CSV quoting/formula injection、错误分类、稳定排序、日期/数值格式化。
 - Research 空数据、不一致字段、超大数据/字节边界、失效数据集/图表引用、稳定过滤/排序、OHLC、CSV formula injection、HTML/Markdown escaping、XLSX 文件生成与浏览器下载。
-- Suite 插件顺序、版本、品牌命名与凭据 ignore 规则。
+- Suite 插件顺序、版本、激活门、品牌命名与凭据 ignore 规则。
 
-最终回归为 14 个测试文件、45 项测试全部通过。覆盖率为 Statements 68.41%、Branches 58.46%、Functions 64.23%、Lines 75.25%，超过仓库门槛。
+最终回归为 14 个测试文件、46 项测试全部通过。覆盖率为 Statements 68.41%、Branches 58.46%、Functions 64.23%、Lines 75.25%，超过仓库门槛。
 
 ## 3. Packed DSH 集成验收
 
@@ -46,13 +46,15 @@ pnpm release:pack
 
 已验证：
 
-- Host 启动成功，Suite 激活 Authorization、Connect、Data、Data View、Experience、Research。
+- Host 启动成功；Suite 控制器常驻，Authorization、Connect、Data、Data View、Experience、Research 六个 Loader 行默认 `disabled: true`。
+- 未点击入口时，原生 DSH 品牌、首页、设置壳和工具保持不变；页面只多一个左侧栏 PandaAI 入口。
+- 点击入口后，Suite 按依赖顺序启用 Authorization、Connect、Data、Data View、Experience、Research；四个浏览器 UI 实现随入口激活，Data 保持 Host-only。
 - `--dump-config` 顺序正确、ID 唯一。
-- Client HTML 包含 Connect、Data View、Experience、Research 四个浏览器模块；Data 为 Host-only。
+- Suite 客户端包含 Connect、Data View、Experience、Research 的可组合 ESM 实现；其自身的 lazy-CJS 入口未激活前只注册控制按钮。
 - Connect RPC 返回未连接安全状态，未包含 token。
 - Data RPC 在未授权时安全返回 disconnected/0 tools。
 - Research RPC 能保存两行数据、添加图表、导出并解包含来源工作表的有效 XLSX，然后清理测试工作区。
-- 浏览器 console 无错误；侧边栏与 hero 显示 PandaAI；设置导航显示 PandaAI Connect、PandaAI Data View、PandaAI Experience、PandaAI Research。
+- 点击入口后浏览器 console 无错误；侧边栏与 hero 显示 PandaAI；设置导航显示 PandaAI Connect、PandaAI Data View、PandaAI Experience、PandaAI Research。
 - Experience 快捷任务能写入剪贴板并显示成功状态。
 - `dsh plugin remove` 后所有 PandaAI 配置项消失；从 RC tarball 重装后六个配置项按原顺序恢复。
 - 关闭 profile 后 Host 进程退出；注册随 fiber 清理。

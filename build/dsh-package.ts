@@ -27,6 +27,8 @@ export interface DshClientPackageOptions {
   external?: readonly string[]
   /** Browser entry, relative to the package root. */
   clientEntry?: string
+  /** Also emit an importable ESM browser entry for Suite composition. */
+  sourceEntry?: string
 }
 
 function inlineCssPlugin(): Plugin {
@@ -91,7 +93,7 @@ function nodeConfig(): UserConfig {
 /** Build a Host entry plus a DSH lazy-CJS browser module. */
 export function dshClientPackage(options: DshClientPackageOptions): UserConfig[] {
   const requested = new Set([...CLIENT_EXTERNALS, ...(options.external ?? [])])
-  return [
+  const configs: UserConfig[] = [
     nodeConfig(),
     {
       name: `${options.id}/client`,
@@ -120,6 +122,32 @@ export function dshClientPackage(options: DshClientPackageOptions): UserConfig[]
       },
     },
   ]
+  if (options.sourceEntry !== undefined) {
+    configs.push({
+      name: `${options.id}/client-source`,
+      entry: { 'client-source': options.sourceEntry },
+      outDir: 'lib',
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2024',
+      dts: false,
+      sourcemap: true,
+      clean: false,
+      deps: {
+        neverBundle: source => requested.has(source),
+        alwaysBundle: source => !requested.has(source),
+      },
+      define: {
+        'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
+        'process.env.DSH_CLIENT_BUILD_PROFILE': JSON.stringify(process.env.DSH_CLIENT_BUILD_PROFILE ?? 'official'),
+      },
+      plugins: [inlineCssPlugin(), inlineAssetPlugin()],
+      outputOptions: {
+        entryFileNames: 'client-source.js',
+      },
+    })
+  }
+  return configs
 }
 
 /** Build a plain ESM library package. */

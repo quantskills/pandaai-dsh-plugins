@@ -9,9 +9,15 @@
 - 可选 `lib/client.js`：由 DSH 浏览器模块表加载的 lazy-CJS。
 - `lib/types/`：发布类型声明。
 
-当前兼容层集中在 `build/dsh-package.ts`：它统一 Host/Client 构建、DSH 外部依赖、浏览器模块包装和 CSS 内联。上游客户端模块格式改变时，只需优先修改这一处。
+当前兼容层集中在 `build/dsh-package.ts`：它统一 Host/Client 构建、DSH 外部依赖、浏览器模块包装和 CSS 内联。Suite 还使用同一处生成可由组合包内部导入的 `client-source` ESM，避免在 Web 启动后依赖动态追加客户端模块。上游客户端模块格式改变时，只需优先修改这一处。
 
-## 2. 数据链路
+## 2.1 Suite 激活门
+
+Suite 的 Bundle patch 只让 `@panda-ai/dsh-suite` 控制器常驻，并把 Authorization、Connect、Data、Data View、Experience、Research 六个 Loader 行置为 `disabled: true`。因此未点击入口时，Host 不会注册 PandaData OAuth、MCP tools、Research RPC、PandaAI UI 或 Experience 主题；原生 DSH Web 继续使用自己的品牌与页面。
+
+控制器只注册一个 loopback RPC 和一个 `sidebar.footer.action` additive 入口。点击入口后，控制器按依赖顺序解除六个 Loader 行的禁用状态；Suite 客户端同时挂载四个浏览器 UI 实现，Data 保持 Host-only。激活过程采用 single-flight，并在任一 Host 行失败时回滚已启用行。Loader 根树是进程内存状态，重启后 patch 会再次从未激活状态开始。
+
+## 3. 数据链路
 
 ```text
 PandaAI Connect
@@ -39,7 +45,7 @@ PandaAI Research
 
 Host 负责 OAuth、MCP、持久化、导出和完整数据。Client 只接收展示状态、工具结果及用户主动保存的数据；任何 RPC 都不返回 access token、refresh token 或 PKCE verifier。
 
-## 3. PandaAI Connect
+## 4. PandaAI Connect
 
 - MCP SDK `OAuthClientProvider` 持有客户端元数据、动态注册信息、tokens、discovery state 与一次性 verifier。
 - 授权回调固定为 loopback `http://127.0.0.1:<port>/pandaai/oauth/callback`。
@@ -47,7 +53,7 @@ Host 负责 OAuth、MCP、持久化、导出和完整数据。Client 只接收�
 - DSH Authorization 负责单 key 并发控制与授权生命周期；DSH Credentials 负责原子持久化。
 - Client Remote 只提供 `status`、`begin`、`disconnect`；status 是无 secret 的有限结构。
 
-## 4. PandaAI Data
+## 5. PandaAI Data
 
 默认地址为 `https://pandadatamcp.pandaaiquant.com/mcp`。Data 复用 Connect 创建的认证 transport，不读取 token。
 
@@ -64,7 +70,7 @@ MCP 工具名会经过确定性规范化和 SHA-256 后缀，最大 64 字符。
 
 结果信封包含 provider、service、MCP tool、PandaData method、脱敏参数、查询时间、数据截止时间、warnings 与 `sha256:` 内容引用。完整文本仍进入 DSH 工具管线，由 profile 的 Spill policy 控制模型上下文；Host 对最终渲染文本设置 1 MiB 保护，Data View 元数据最多携带 200 行且总大小约束为 256 KiB。
 
-## 5. PandaAI Data View
+## 6. PandaAI Data View
 
 六个已知工具注册 keyed Tool View。未知或新增工具没有匹配 renderer 时自动回退到 DSH 通用卡片，不会阻断对话。
 
@@ -72,7 +78,7 @@ MCP 工具名会经过确定性规范化和 SHA-256 后缀，最大 64 字符。
 
 保存到 Research 时传递来源信封。如果卡片已截断，会写入明确 warning，不把预览误称为完整数据。
 
-## 6. PandaAI Experience
+## 7. PandaAI Experience
 
 Experience 使用低数值高优先级占用 DSH 的 sidebar mark/name 与 conversation hero mark，并以可撤销 theme override 覆盖品牌、成功态和侧边栏令牌。所有 `<style>` 带插件标记并随 fiber 移除。
 
@@ -80,7 +86,7 @@ Experience 使用低数值高优先级占用 DSH 的 sidebar mark/name 与 conve
 
 浏览器 title、favicon 与 PWA manifest 属于静态 Web Shell，不在运行时插件的安全扩展点内。
 
-## 7. PandaAI Research
+## 8. PandaAI Research
 
 Research 使用 DSH `storage-domain` 的 `pandaai_research` KV domain。最多保存 500 个 notebook；每个 notebook 不超过 64 MiB、每本 50 个数据集、每个数据集 10,000 行/100 列/16 MiB、单行 512 KiB、100 个图表和 100,000 字备注；来源参数不超过 512 KiB，导出文件不超过 32 MiB。
 
@@ -92,6 +98,6 @@ Research 使用 DSH `storage-domain` 的 `pandaai_research` KV domain。最多�
 
 研究备注固定标记为“模型推断/人工判断”。Markdown/HTML/XLSX 都保留来源，Markdown 会转义报告字段，CSV 防止以 `= + - @` 开头的单元格触发公式注入。图表配置引用稳定 dataset ID；删除数据集会同时删除其图表。
 
-## 8. 生命周期
+## 9. 生命周期
 
 所有 Host service、Authorization flow、HTTP route、RPC、工具、UI Slot、主题层和 style tag 都通过 Cordis fiber/effect 注册。禁用或卸载会调用 disposer，关闭 MCP client 和 storage domain，并撤销 UI 注册。用户数据不因包卸载自动删除。

@@ -19,9 +19,12 @@ describe('PandaAI plugin manifests', () => {
     const patch = readFileSync(resolve(root, 'packages/suite/cordis.patch.yml'), 'utf8')
     const names = [...patch.matchAll(/name: '(@panda-ai\/[^']+)'/gu)].map(match => match[1])
     expect(names).toEqual([
+      '@panda-ai/dsh-suite',
       '@panda-ai/dsh-connect', '@panda-ai/dsh-data', '@panda-ai/dsh-data-view',
       '@panda-ai/dsh-experience', '@panda-ai/dsh-research',
     ])
+    expect(patch.match(/disabled: true/gu)).toHaveLength(6)
+    expect(patch).toContain("id: pandaai-suite-controller\n        name: '@panda-ai/dsh-suite'")
   })
 
   it('makes Connect, Data, and Data View independently installable', () => {
@@ -44,5 +47,18 @@ describe('PandaAI plugin manifests', () => {
     const ignore = readFileSync(resolve(root, '.gitignore'), 'utf8')
     expect(ignore).toContain('local/*.local.json')
     expect(ignore).toContain('user.json')
+  })
+
+  it('publishes a browser entry without exposing the feature bundles as Suite rows', () => {
+    const suite = JSON.parse(readFileSync(resolve(root, 'packages/suite/package.json'), 'utf8')) as {
+      exports?: Record<string, unknown>
+      dsh?: { client?: { platform?: string } }
+    }
+    expect(suite.exports?.['./client']).toBeDefined()
+    expect(suite.dsh?.client?.platform).toBe('web')
+    for (const directory of ['connect', 'data-view', 'experience', 'research']) {
+      const manifest = JSON.parse(readFileSync(resolve(root, 'packages', directory, 'package.json'), 'utf8')) as { exports?: Record<string, unknown> }
+      expect(manifest.exports?.['./client-source']).toBeDefined()
+    }
   })
 })

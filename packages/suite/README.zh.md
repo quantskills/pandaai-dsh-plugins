@@ -1,6 +1,6 @@
 # PandaAI Suite
 
-PandaAI for DeepSeek Harness 的推荐组合安装包，一次启用：
+PandaAI for DeepSeek Harness 的推荐组合安装包。安装后默认保持原生 DSH Web，只在左侧栏增加一个 PandaAI 入口；点击入口后才会一起启用：
 
 - PandaAI Connect
 - PandaAI Data
@@ -8,7 +8,7 @@ PandaAI for DeepSeek Harness 的推荐组合安装包，一次启用：
 - PandaAI Experience
 - PandaAI Research
 
-Suite 按依赖顺序装配五个插件；不要在同一个 DSH profile 中同时重复添加 Suite 与单插件 Bundle。
+Suite 按依赖顺序装配五个插件。未点击入口时，五个功能插件及其 UI、工具、主题和路由均不生效；不要在同一个 DSH profile 中同时重复添加 Suite 与单插件 Bundle。
 
 ```bash
 dsh plugin --profile web add @panda-ai/dsh-suite

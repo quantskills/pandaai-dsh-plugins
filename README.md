@@ -23,7 +23,7 @@ PandaAI plugins run inside DeepSeek Harness, so install and launch the Harness b
 | PandaAI Data View | `@panda-ai/dsh-data-view` | Financial tables, PandaAI result marks, sorting, paging, column visibility, CSV/JSON, Research handoff |
 | PandaAI Experience | `@panda-ai/dsh-experience` | Supplied PandaAI logo and astronaut artwork, runtime brand, light/dark tokens, common finance-task entry points |
 | PandaAI Research | `@panda-ai/dsh-research` | Durable notebooks, filtering/sorting, five chart types, provenance, CSV/XLSX/Markdown/HTML |
-| PandaAI Suite | `@panda-ai/dsh-suite` | Ordered composition of all five plugins |
+| PandaAI Suite | `@panda-ai/dsh-suite` | Adds one sidebar entry; clicking it activates all five plugins |
 
 ## Source RC quick start
 
@@ -42,6 +42,8 @@ dsh plugin --profile web add @panda-ai/dsh-suite
 ```
 
 The `@panda-ai` packages are not yet on npm. A local packed-install must make the five dependency tarballs available to the profile and activate only Suite; see the [Chinese installation guide](docs/install.zh.md).
+
+Suite is deliberately opt-in at runtime: the native DSH Web remains in control after installation, with one PandaAI entry added to the sidebar. Clicking that entry activates Connect, Data, Data View, Experience, and Research together; restarting the Host returns to the inactive state.
 
 ## Security and data rules
 

@@ -47,7 +47,7 @@ if (!process.argv.includes('--format-only')) {
   }
   const suite = readFileSync(join(root, 'packages/suite/cordis.patch.yml'), 'utf8')
   const plugins = [...suite.matchAll(/name: '(@panda-ai\/[^']+)'/gu)].map(match => match[1])
-  const expected = ['@panda-ai/dsh-connect', '@panda-ai/dsh-data', '@panda-ai/dsh-data-view', '@panda-ai/dsh-experience', '@panda-ai/dsh-research']
+  const expected = ['@panda-ai/dsh-suite', '@panda-ai/dsh-connect', '@panda-ai/dsh-data', '@panda-ai/dsh-data-view', '@panda-ai/dsh-experience', '@panda-ai/dsh-research']
   if (JSON.stringify(plugins) !== JSON.stringify(expected)) fail('suite: plugin order or membership drift')
 
   const credential = join(root, 'local/pandadata-credentials.local.json')
