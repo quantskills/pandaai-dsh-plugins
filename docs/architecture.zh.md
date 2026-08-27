@@ -15,7 +15,7 @@
 
 Suite 的 Bundle patch 只让 `@panda-ai/dsh-suite` 控制器常驻，并把 Authorization、Connect、Data、Data View、Experience、Research 六个 Loader 行置为 `disabled: true`。因此未点击入口时，Host 不会注册 PandaData OAuth、MCP tools、Research RPC、PandaAI UI 或 Experience 主题；原生 DSH Web 继续使用自己的品牌与页面。
 
-控制器只注册一个 loopback RPC 和一个 `sidebar.footer.action` additive 入口。点击入口后，控制器按依赖顺序解除六个 Loader 行的禁用状态；Suite 客户端同时挂载四个浏览器 UI 实现，Data 保持 Host-only。激活过程采用 single-flight，并在任一 Host 行失败时回滚已启用行。Loader 根树是进程内存状态，重启后 patch 会再次从未激活状态开始。
+控制器只注册一个 loopback RPC 和一个 `sidebar.footer.action` additive 入口。点击入口后，控制器按依赖顺序解除六个 Loader 行的禁用状态；Suite 客户端同时挂载四个浏览器 UI 实现，Data 保持 Host-only。再次点击入口会先卸载客户端功能 Fiber，再按反向依赖顺序禁用六个 Loader 行，入口回到可启用状态。启用和关闭过程都采用 single-flight，并在任一 Host 行失败时回滚已变更行。Loader 根树是进程内存状态，重启后 patch 会再次从未激活状态开始。
 
 ## 3. 数据链路
 

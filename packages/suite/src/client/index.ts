@@ -13,7 +13,7 @@ import styles from './styles.css?inline'
 
 export const inject = ['slots', 'theme', 'connection']
 
-type EntryState = 'idle' | 'activating' | 'active' | 'error'
+type EntryState = 'idle' | 'activating' | 'active' | 'deactivating' | 'activate-error' | 'deactivate-error'
 
 const FEATURE_CLIENT_PLUGIN = {
   name: 'pandaai-suite-features',
@@ -50,10 +50,28 @@ export function apply(ctx: ClientContext): void {
     return featureTask
   }
 
+  const unmountFeatures = async (): Promise<void> => {
+    if (featureTask !== undefined) await featureTask
+    const fiber = featureFiber
+    featureFiber = undefined
+    if (fiber !== undefined) await fiber.dispose()
+  }
+
   const activateFromHost = async (): Promise<void> => {
     const result = await rpc.call(PANDAAI_SUITE_CHANNEL, 'activate', {})
     if (!result.ok) throw new Error(result.error.message)
     await mountFeatures()
+  }
+
+  const deactivateFromHost = async (): Promise<void> => {
+    // Remove the browser-side occupants first. If Host refuses the transition,
+    // restore them so a transient RPC failure does not leave a half-on state.
+    await unmountFeatures()
+    const result = await rpc.call(PANDAAI_SUITE_CHANNEL, 'deactivate', {})
+    if (!result.ok) {
+      await mountFeatures()
+      throw new Error(result.error.message)
+    }
   }
 
   ctx.effect(() => {
@@ -76,25 +94,36 @@ export function apply(ctx: ClientContext): void {
         })
       }).catch(() => {
         // Status is advisory. The entry remains usable and the click path
-        // reports the actionable activation error.
+        // reports the actionable transition error.
       })
       return () => { disposed = true }
     }, [])
 
     const activating = state === 'activating'
-    const active = state === 'active'
-    const compactLabel = active ? '✓' : '✦'
-    const label = active ? 'PandaAI 已启用' : activating ? '正在启用…' : state === 'error' ? '重试 PandaAI' : '启用 PandaAI'
+    const deactivating = state === 'deactivating'
+    const active = state === 'active' || state === 'deactivate-error'
+    const busy = activating || deactivating
+    const compactLabel = active ? '×' : '✦'
+    const label = active
+      ? state === 'deactivate-error' ? '重试关闭 PandaAI' : '关闭 PandaAI'
+      : activating ? '正在启用…'
+        : deactivating ? '正在关闭…'
+          : state === 'activate-error' ? '重试启用 PandaAI' : '启用 PandaAI'
     return createElement('button', {
       type: 'button',
       className: `pandaai-suite-entry${wide ? '' : ' pandaai-suite-entry-collapsed'}`,
       'aria-label': label,
-      'aria-busy': activating,
+      'aria-busy': busy,
       title: wide ? undefined : label,
-      disabled: activating,
+      disabled: busy,
       onClick: () => {
-        setState('activating')
-        void activateFromHost().then(() => { setState('active') }).catch(() => { setState('error') })
+        if (active) {
+          setState('deactivating')
+          void deactivateFromHost().then(() => { setState('idle') }).catch(() => { setState('deactivate-error') })
+        } else {
+          setState('activating')
+          void activateFromHost().then(() => { setState('active') }).catch(() => { setState('activate-error') })
+        }
       },
     },
     createElement('span', { className: 'pandaai-suite-entry-mark', 'aria-hidden': 'true' }, compactLabel),

@@ -49,6 +49,7 @@ pnpm release:pack
 - Host 启动成功；Suite 控制器常驻，Authorization、Connect、Data、Data View、Experience、Research 六个 Loader 行默认 `disabled: true`。
 - 未点击入口时，原生 DSH 品牌、首页、设置壳和工具保持不变；页面只多一个左侧栏 PandaAI 入口。
 - 点击入口后，Suite 按依赖顺序启用 Authorization、Connect、Data、Data View、Experience、Research；四个浏览器 UI 实现随入口激活，Data 保持 Host-only。
+- 点击已启用入口后，四个浏览器 UI 实现卸载，六个 Loader 行按反向依赖顺序关闭，页面恢复原生 DSH。
 - `--dump-config` 顺序正确、ID 唯一。
 - Suite 客户端包含 Connect、Data View、Experience、Research 的可组合 ESM 实现；其自身的 lazy-CJS 入口未激活前只注册控制按钮。
 - Connect RPC 返回未连接安全状态，未包含 token。

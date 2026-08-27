@@ -25,6 +25,7 @@ describe('PandaAI plugin manifests', () => {
     ])
     expect(patch.match(/disabled: true/gu)).toHaveLength(6)
     expect(patch).toContain("id: pandaai-suite-controller\n        name: '@panda-ai/dsh-suite'")
+    expect(readFileSync(resolve(root, 'packages/suite/src/index.ts'), 'utf8')).toContain("endpoint === 'deactivate'")
   })
 
   it('makes Connect, Data, and Data View independently installable', () => {
@@ -60,5 +61,13 @@ describe('PandaAI plugin manifests', () => {
       const manifest = JSON.parse(readFileSync(resolve(root, 'packages', directory, 'package.json'), 'utf8')) as { exports?: Record<string, unknown> }
       expect(manifest.exports?.['./client-source']).toBeDefined()
     }
+  })
+
+  it('uses the DSH label palette for Connect light-mode copy', () => {
+    const styles = readFileSync(resolve(root, 'packages/connect/src/client/styles.css'), 'utf8')
+    expect(styles).toContain('--dsw-alias-label-primary')
+    expect(styles).toContain('--dsw-alias-label-secondary')
+    expect(styles).not.toContain('--dsw-alias-content-primary')
+    expect(styles).not.toContain('--dsw-alias-content-secondary')
   })
 })

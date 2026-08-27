@@ -8,7 +8,7 @@ PandaAI for DeepSeek Harness 的推荐组合安装包。安装后默认保持原
 - PandaAI Experience
 - PandaAI Research
 
-Suite 按依赖顺序装配五个插件。未点击入口时，五个功能插件及其 UI、工具、主题和路由均不生效；不要在同一个 DSH profile 中同时重复添加 Suite 与单插件 Bundle。
+Suite 按依赖顺序装配五个插件。未点击入口时，五个功能插件及其 UI、工具、主题和路由均不生效；再次点击已启用的入口即可关闭 PandaAI 层并恢复原生 DSH。不要在同一个 DSH profile 中同时重复添加 Suite 与单插件 Bundle。
 
 ```bash
 dsh plugin --profile web add @panda-ai/dsh-suite

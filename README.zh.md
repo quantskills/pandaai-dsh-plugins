@@ -27,7 +27,7 @@ PandaAI 插件运行在 DeepSeek Harness 中，因此请先安装并启动 Harne
 | PandaAI Research | `@panda-ai/dsh-research` | 持久化工作区、筛选/排序、五类图表、来源区分、CSV/XLSX/Markdown/HTML |
 | PandaAI Suite | `@panda-ai/dsh-suite` | 增加一个左侧栏入口；点击后按依赖顺序启用以上五个插件 |
 
-PandaAI Data 与 PandaAI Data View 的 Bundle 会自动装配其所需的 Connect/Authorization；Research 与 Experience 可以完全独立使用。Suite 安装后默认不启用五个功能插件，不会改写原生 DSH Web；只有点击左侧栏的 PandaAI 入口后，五个插件才会一起启用。同一 profile 中不要同时激活 Suite 和五个单插件 Bundle，否则会产生重复 ID。
+PandaAI Data 与 PandaAI Data View 的 Bundle 会自动装配其所需的 Connect/Authorization；Research 与 Experience 可以完全独立使用。Suite 安装后默认不启用五个功能插件，不会改写原生 DSH Web；只有点击左侧栏的 PandaAI 入口后，五个插件才会一起启用。再次点击已启用的入口即可关闭 PandaAI 层并恢复原生 DSH；重启服务也会回到未启用状态。同一 profile 中不要同时激活 Suite 和五个单插件 Bundle，否则会产生重复 ID。
 
 ## 快速开始（源码 RC）
 

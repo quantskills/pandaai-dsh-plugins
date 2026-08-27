@@ -28,7 +28,7 @@ dsh --profile web
 
 `pandaai-authorization` 是 PandaAI Connect 所需的 DSH 公共授权服务，不是第六个 PandaAI 功能插件。
 
-Suite 安装后默认只加载控制入口，六个 PandaAI 功能/依赖行均处于禁用状态；原生 DSH 的品牌、首页、设置壳和工具不被替换。打开 Web 后，在左侧栏点击 **启用 PandaAI**，Suite 才会一次性启用 Connect、Data、Data View、Experience、Research 及其授权依赖。服务重启后会重新回到未点击入口的原生状态。
+Suite 安装后默认只加载控制入口，六个 PandaAI 功能/依赖行均处于禁用状态；原生 DSH 的品牌、首页、设置壳和工具不被替换。打开 Web 后，在左侧栏点击 **启用 PandaAI**，Suite 才会一次性启用 Connect、Data、Data View、Experience、Research 及其授权依赖。入口启用后会显示 **关闭 PandaAI**，再次点击即可卸载 PandaAI UI、主题和 Host 能力，恢复原生状态；服务重启后也会重新回到未点击入口的原生状态。
 
 不要同时添加 `@panda-ai/dsh-suite` 与五个单插件 Bundle。Suite 已经装配五个插件；重复激活会触发 Cordis ID 或服务冲突。
 

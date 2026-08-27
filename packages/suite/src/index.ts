@@ -68,19 +68,48 @@ async function enableAll(ctx: Context): Promise<void> {
   }
 }
 
-/** Keep activation single-flight when two browser tabs click at once. */
+async function disableAll(ctx: Context): Promise<void> {
+  const disabled = [] as ReturnType<typeof entriesFor>
+  try {
+    for (const entry of [...entriesFor(ctx)].reverse()) {
+      if (!entry.disabled) {
+        await ctx.loader.update(entry.id, { disabled: true })
+        disabled.push(entry)
+      }
+    }
+  } catch (error) {
+    const rollbackErrors: unknown[] = []
+    for (const entry of disabled) {
+      try {
+        await ctx.loader.update(entry.id, { disabled: false })
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError)
+      }
+    }
+    if (rollbackErrors.length > 0) {
+      throw new AggregateError([error, ...rollbackErrors], 'PandaAI Suite deactivation rollback failed')
+    }
+    throw error
+  }
+}
+
+/** Keep activation and deactivation single-flight when two browser tabs click at once. */
 export function apply(ctx: Context): void {
-  let activation: Promise<void> | undefined
-  const activate = (): Promise<void> => {
-    if (activation !== undefined) return activation
-    activation = enableAll(ctx).finally(() => { activation = undefined })
-    return activation
+  let transition: Promise<void> | undefined
+  const runTransition = (operation: () => Promise<void>): Promise<void> => {
+    if (transition !== undefined) return transition
+    transition = operation().finally(() => { transition = undefined })
+    return transition
   }
   const dispose = ctx.connection.rpc.handle(PANDAAI_SUITE_CHANNEL, async endpoint => {
     try {
       if (endpoint === 'status') return { ok: true, value: statusOf(ctx) }
       if (endpoint === 'activate') {
-        await activate()
+        await runTransition(() => enableAll(ctx))
+        return { ok: true, value: statusOf(ctx) }
+      }
+      if (endpoint === 'deactivate') {
+        await runTransition(() => disableAll(ctx))
         return { ok: true, value: statusOf(ctx) }
       }
       return {

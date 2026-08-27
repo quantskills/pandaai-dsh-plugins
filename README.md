@@ -43,7 +43,7 @@ dsh plugin --profile web add @panda-ai/dsh-suite
 
 The `@panda-ai` packages are not yet on npm. A local packed-install must make the five dependency tarballs available to the profile and activate only Suite; see the [Chinese installation guide](docs/install.zh.md).
 
-Suite is deliberately opt-in at runtime: the native DSH Web remains in control after installation, with one PandaAI entry added to the sidebar. Clicking that entry activates Connect, Data, Data View, Experience, and Research together; restarting the Host returns to the inactive state.
+Suite is deliberately opt-in at runtime: the native DSH Web remains in control after installation, with one PandaAI entry added to the sidebar. Clicking that entry activates Connect, Data, Data View, Experience, and Research together; clicking the active entry closes the PandaAI layer and restores native DSH, while restarting the Host also returns to the inactive state.
 
 ## Security and data rules
 
