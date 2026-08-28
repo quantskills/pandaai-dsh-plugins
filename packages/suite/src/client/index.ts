@@ -39,22 +39,54 @@ export function apply(ctx: ClientContext): void {
 
   const mountFeatures = async (): Promise<void> => {
     if (featureFiber !== undefined) {
-      await featureFiber.await()
-      return
+      const fiber = featureFiber
+      try {
+        await fiber.await()
+        return
+      } catch (error) {
+        // A failed Fiber cannot be awaited successfully on retry. Remove the
+        // stale handle so the next click creates a fresh feature Fiber.
+        if (featureFiber === fiber) featureFiber = undefined
+        try {
+          await fiber.dispose()
+        } catch {
+          // Preserve the original mount error as the actionable failure.
+        }
+        throw error
+      }
     }
     if (featureTask !== undefined) return featureTask
     featureTask = (async () => {
-      featureFiber = ctx.plugin(FEATURE_CLIENT_PLUGIN)
-      await featureFiber.await()
+      const fiber = ctx.plugin(FEATURE_CLIENT_PLUGIN)
+      featureFiber = fiber
+      try {
+        await fiber.await()
+      } catch (error) {
+        if (featureFiber === fiber) featureFiber = undefined
+        try {
+          await fiber.dispose()
+        } catch {
+          // Preserve the original mount error as the actionable failure.
+        }
+        throw error
+      }
     })().finally(() => { featureTask = undefined })
     return featureTask
   }
 
   const unmountFeatures = async (): Promise<void> => {
-    if (featureTask !== undefined) await featureTask
+    let taskError: unknown
+    if (featureTask !== undefined) {
+      try {
+        await featureTask
+      } catch (error) {
+        taskError = error
+      }
+    }
     const fiber = featureFiber
     featureFiber = undefined
     if (fiber !== undefined) await fiber.dispose()
+    if (taskError !== undefined) throw taskError
   }
 
   const activateFromHost = async (): Promise<void> => {
