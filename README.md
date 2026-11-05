@@ -67,3 +67,10 @@ See [SECURITY.md](SECURITY.md), the [architecture](docs/architecture.zh.md), [co
 This project is maintained by PandaAI project contributor `liuxiangjun`. If you find a problem, please [open an issue](https://github.com/lxj808624/pandaai-dsh-plugins/issues).
 
 [Implementation plan](PLAN.md) · [Changelog](CHANGELOG.md)
+
+## Pandadata compatibility
+
+[Pandadata 1.0.6 compatibility](references/pandadata-compatibility.md) — exact SDK baseline, validation scope, and shared guidance for all supported agent runtimes.
+
+
+Pandadata 兼容维护：[abgyjaguo](https://github.com/abgyjaguo)，保留原项目作者署名。
