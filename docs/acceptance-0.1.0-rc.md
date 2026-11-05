@@ -62,7 +62,7 @@ pnpm release:pack
 
 ## 4. PandaData live 结果
 
-使用被忽略且权限为 `0600` 的本地开发凭据文件与 `panda_data 0.0.14` 执行 SDK smoke：
+使用被忽略且权限为 `0600` 的本地开发凭据文件与 `panda_data 1.0.6` 执行 SDK smoke：
 
 ```json
 {
